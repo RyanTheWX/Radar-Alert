@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radar Alert</title>
+<meta name="claude:search" content="Radar Alert is a browser radar game about issuing severe weather warnings. Switch radar views, draw warning polygons around fictional storms and get graded on lead time, accuracy and evidence.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#dfe5ea;--fg:#14243a;--panel:#f7f9fb;--line:#a9b6c4;--on:#1f5fae;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101b2b;--fg:#e4ecf5;--panel:#1a283c;--line:#3b4d67;--on:#4d8fe0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101b2b;--fg:#e4ecf5;--panel:#1a283c;--line:#3b4d67;--on:#4d8fe0;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 Barlow,sans-serif}
+main{display:flex;flex-wrap:wrap;gap:12px;padding:12px;max-width:1040px;margin:auto}
+h1{font:700 30px 'Barlow Condensed',sans-serif;margin:0}
+#map{flex:1 1 440px;max-width:680px}canvas{width:100%;aspect-ratio:1;background:#07111f;touch-action:none;cursor:crosshair;display:block}
+aside{flex:1 1 260px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+select,button{font:600 15px Barlow,sans-serif;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:8px 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}
+#log{background:var(--panel);border:1px solid var(--line);padding:8px;height:230px;overflow:auto}#log p{margin:0 0 6px}
+#key,#stat{margin:0}
+:root:root{--bg:#05080d;--fg:#dce6f2;--panel:#111a27;--line:#2c3d55;--on:#2670c9;color-scheme:dark}
+main{max-width:1300px;gap:8px;padding:8px}
+#bar{flex:1 0 100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;background:var(--panel);border:1px solid var(--line);padding:6px}
+#map{max-width:none;flex-basis:560px}canvas{border:1px solid var(--line);max-height:calc(100vh - 90px);object-fit:contain;margin:auto;width:auto;max-width:100%}
+aside{flex:0 1 320px;flex-grow:1;background:var(--panel);border:1px solid var(--line);padding:10px}
+#log{background:var(--bg);font-size:14px}
+#stat{font-weight:600;border-bottom:1px solid var(--line);padding-bottom:6px}
+#svr{border:2px solid #ffd23b;flex:1}#tor{border:2px solid #ff3b3b;flex:1}
+#menu{position:fixed;inset:0;overflow:auto;background:var(--bg);z-index:20;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px))}#menu[hidden]{display:none}
+#menu>div{max-width:520px;margin:auto;display:flex;flex-direction:column;gap:12px}#menu h1{font-size:52px}#menu h2{margin:8px 0 0;font:700 24px 'Barlow Condensed',sans-serif}#menu canvas{aspect-ratio:3/2;width:100%;cursor:default;margin:0}#menu p{margin:0}
+main{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr);gap:12px;padding:12px;height:100vh}
+#bar{grid-column:1/-1;border-radius:12px;padding:8px 10px;align-items:center}
+#bar .row{gap:4px}#bar button{border-color:transparent;background:transparent}#bar button:hover{background:#ffffff14}#bar button[aria-pressed=true]{background:var(--on)}
+#map{display:flex;align-items:center;justify-content:center;min-height:0}canvas{border-radius:12px;box-shadow:0 0 0 1px var(--line),0 12px 40px #0008}
+#map canvas{width:min(100%,calc(100vh - 100px));height:auto;max-height:none;margin:0}
+aside{min-height:0;overflow:auto;background:none;border:0;padding:0;gap:10px;display:flex;flex-direction:column}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card h2{margin:0;font:700 18px 'Barlow Condensed',sans-serif}
+#clock{font-variant-numeric:tabular-nums;text-align:center}#stat{border:0;padding:0;text-align:center;color:#9fb2ca}
+.row>button{flex:1}button{border-radius:8px;transition:filter .15s}button:hover{filter:brightness(1.25)}button:focus-visible,select:focus-visible{outline:2px solid #ffd23b;outline-offset:2px}
+select{border-radius:8px;width:100%;margin-top:4px}
+#svr{background:#ffd23b;color:#201800;border:0;padding:12px}#tor{background:#d92d2d;color:#fff;border:0;padding:12px}#start{background:var(--on);border-color:var(--on);color:#fff}
+#key{color:#9fb2ca;font-size:13px;min-height:3em}
+#log{flex:1 0 180px;height:180px;border-radius:12px}#log p{padding:6px 8px;border-left:3px solid var(--line);background:var(--panel);border-radius:4px}
+#log p.tor{border-color:#ff3b3b}#log p.svr{border-color:#ffd23b}#log p.good{border-color:#3ddc84}
+#menu{background:radial-gradient(circle at 20% 10%,#17365c,#05080d 65%)}#menu>div{max-width:620px}
+#menu h1{font-size:clamp(52px,10vw,84px);line-height:.95}
+#mstart{background:#2f86e8;border:0;color:#fff;padding:16px;font-size:20px}#menu #ol{border-radius:12px;height:auto;max-height:none}
+@media(max-width:860px){main{display:flex;flex-direction:column;height:auto}#map canvas{width:100%}aside{overflow:visible}}
+[hidden]{display:none!important}
+/* refreshed layout */
+:root:root{--bg:#070b14;--panel:#101a2b;--line:#23344f;--on:#2f7de1}
+body{background:radial-gradient(ellipse at top,#122440,#070b14 60%) fixed}
+main{grid-template-columns:minmax(0,1fr) 390px}
+#bar{background:#101a2bcc;box-shadow:0 6px 24px #0006}
+.brand{font:700 24px 'Barlow Condensed',sans-serif;letter-spacing:.08em;display:flex;align-items:center;gap:8px}
+.brand::before{content:"";width:12px;height:12px;border-radius:50%;background:#3ddc84;box-shadow:0 0 10px #3ddc84}
+aside{overflow:hidden}
+.card{background:linear-gradient(#15233a,#0f192a);box-shadow:0 8px 24px #0005}
+#clock{color:#7dffb0;text-shadow:0 0 18px #3ddc8466}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--panel);padding:4px;border-radius:12px;border:1px solid var(--line)}
+.tabs button{border:0;background:none}.tabs button[aria-pressed=true]{background:var(--on)}
+.pane{flex:1 1 0;min-height:160px;overflow:auto;display:flex;flex-direction:column;gap:10px}.pane>*{flex:none}
+aside canvas{width:100%;height:auto;max-height:none}
+.card b{font:700 13px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#9fb2ca;border-top:1px solid var(--line);padding-top:8px}
+.card span{font-size:13px;color:#c5d3e6}
+[data-a]{flex:1 1 0!important;min-width:0;min-height:46px;padding:6px!important;font-size:13px;line-height:1.15;box-shadow:inset 0 -3px #0004}
+[data-a*=",watch,"]{flex-basis:45%!important}
+#log{flex:0 0 130px;height:130px}
+.note{font-size:11px;color:#7f93ad;margin:0;text-align:center}
+#clock{font-size:40px!important}aside{gap:8px}.card{padding:9px;gap:6px}.card b{padding-top:4px;font-size:11px}[data-a]{min-height:36px}#log{flex:0 0 76px;height:76px}#start,#practice,#pause{padding:6px}.note{display:none}
+@media(max-width:860px){.pane{flex:none;overflow:visible}}
+</style>
+</head>
+<body>
+<main>
+<div id="bar"><div class="row" id="views"></div><div class="row"><button id="zin">Zoom in</button><button id="zout">Zoom out</button><button id="zall">Whole USA</button><button id="loopb" aria-pressed="false">Loop radar</button><button id="mute" aria-pressed="false">Mute</button></div></div>
+<div id="map"><canvas id="c" width="1200" height="1200" aria-label="Radar map"></canvas></div>
+<aside>
+<div class="card"><div id="clock" style="font:700 56px 'Barlow Condensed',sans-serif;line-height:1">60:00</div>
+<p id="stat"></p>
+<div class="row"><button id="start">Start shift</button><button id="practice">Start practice (slow)</button><button id="pause">Pause</button></div></div>
+<label>Today’s outlook <select id="day"><option value="0">Marginal risk</option><option value="1">Slight risk</option><option value="2">Enhanced risk</option><option value="3">Moderate risk</option><option value="4">High risk</option></select></label>
+<p id="brief"></p>
+<p id="key"></p>
+<div class="card"><h2>Issue an alert</h2>
+<b>Watches (large area, issue early)</b><div class="row"><button data-a="sev,watch,1" style="background:#db7093;color:#fff;border:0;flex:1 1 45%">Severe storm watch</button><button data-a="sev,watch,2" style="background:#a83262;color:#fff;border:0;flex:1 1 45%">PDS severe watch</button><button data-a="tor,watch,1" style="background:#ffff33;color:#201800;border:0;flex:1 1 45%">Tornado watch</button><button data-a="tor,watch,2" style="background:#c9a800;color:#201800;border:0;flex:1 1 45%">PDS tornado watch</button></div><b>Severe thunderstorm warnings</b><div class="row"><button data-a="sev,warn,1" style="background:#ffd23b;color:#201800;border:0;flex:1 1 45%">Severe warning</button><button data-a="sev,warn,2" style="background:#f59e0b;color:#201800;border:0;flex:1 1 45%">Considerable</button><button data-a="sev,warn,3" style="background:#c2540a;color:#fff;border:0;flex:1 1 45%">Destructive</button></div><b>Tornado warnings</b><span>Radar indicated (rotation on radar)</span><div class="row"><button data-o="radar indicated" data-a="tor,warn,1" style="background:#d92d2d;color:#fff;border:0;flex:1 1 45%">Tornado warning</button><button data-o="radar indicated" data-a="tor,warn,2" style="background:#ff5cb8;color:#2b0018;border:0;flex:1 1 45%">PDS tornado warning</button></div><span>Observed (tornado on the ground)</span><div class="row"><button data-o="observed" data-a="tor,warn,1" style="background:#d92d2d;color:#fff;border:0;flex:1 1 45%">Tornado warning</button><button data-o="observed" data-a="tor,warn,2" style="background:#ff5cb8;color:#2b0018;border:0;flex:1 1 45%">PDS tornado warning</button><button data-o="observed" data-a="tor,warn,3" style="background:#7b1fa2;color:#fff;border:0;flex:1 1 45%">Tornado emergency</button></div>
+<div class="row"><button id="undo">Undo point</button><button id="clear">Clear shape</button></div></div>
+<div id="log" role="log"><p>Tap the map to draw a polygon around a storm and the path ahead of it, then issue a warning. Warnings last 2 minutes 30 seconds. Press Start shift when ready.</p></div>
+<p>Fictional simulation. Not real weather information. State and county shapes: amCharts.</p>
+<div class="card"><h2>Convective outlook</h2><div class="row" id="risks2"></div><canvas id="ol2" width="1440" height="960" style="aspect-ratio:3/2;cursor:default" aria-label="Convective outlook map"></canvas><p id="odds2" style="margin:0;font-size:13px"></p></div>
+<div class="card"><h2>Today’s tornado tracks</h2><canvas id="trk" width="1440" height="960" style="aspect-ratio:3/2;cursor:default" aria-label="Tornado track map"></canvas><div id="trklist" style="font-size:13px"></div></div>
+</aside>
+</main>
+<script>
+const PHONE=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<600,FS=PHONE?1.45:1;if(PHONE)document.documentElement.classList.add('phone');
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),bg=document.createElement('canvas');bg.width=bg.height=300;
+const DAYS=[['Weak shear. Most storms stay ordinary, so avoid false alarms.',['sev','rain','rain','spin','sev','tor','sev','rain'],[1,1,1,2]],['A few severe storms are possible, mainly wind and hail.',['sev','rain','spin','sev','rain','sev','tor','rain'],[1,1,2,2]],['Supercells likely. Expect tornadoes and damaging wind.',['tor','sev','rain','spin','sev','tor','rain','sev','sev'],[1,1,2,2,3]],['Widespread severe storms are likely, some with strong tornadoes.',['tor','sev','tor','sev','spin','sev','tor','sev','rain'],[1,2,2,3,3]],['Volatile setup. Intense, long-track tornadoes are possible.',['tor','tor','sev','spin','tor','sev','tor','sev','rain','sev','sev','rain'],[2,2,3,3,1]]];
+let frames=[],looping=false,muted=false,ac;
+function beep(f,n=1){if(muted)return;try{ac=ac||new AudioContext();for(let i=0;i<n;i++){const o=ac.createOscillator(),v=ac.createGain(),s=ac.currentTime+i*.2;o.frequency.value=f;v.gain.value=.07;o.connect(v).connect(ac.destination);o.start(s);o.stop(s+.14)}}catch(e){}}const b=bg.getContext('2d');
+let RX=281,RY=291,today={n:0};const ll=(lon,lat)=>[10+(lon+125)*9.83,150+(49-lat)*12.5],K=.14,
+towns=[`Seattle 47.6 -122.3,San Francisco 37.8 -122.4,Los Angeles 34.1 -118.2,Phoenix 33.4 -112.1,Salt Lake City 40.8 -111.9,Denver 39.7 -105,Dallas 32.8 -96.8,Chicago 41.9 -87.6,Atlanta 33.7 -84.4,Miami 25.8 -80.2,New York 40.7 -74,Minneapolis 45 -93.3,Kansas City 39.1 -94.6,Oklahoma City 35.5 -97.5`,`Portland 45.5 -122.7,Las Vegas 36.2 -115.1,San Diego 32.7 -117.2,Boise 43.6 -116.2,Billings 45.8 -108.5,Albuquerque 35.1 -106.7,El Paso 31.8 -106.5,Houston 29.8 -95.4,San Antonio 29.4 -98.5,Amarillo 35.2 -101.8,Lubbock 33.6 -101.9,Wichita 37.7 -97.3,Tulsa 36.2 -96,Omaha 41.3 -96,Des Moines 41.6 -93.6,Fargo 46.9 -96.8,Sioux Falls 43.5 -96.7,St. Louis 38.6 -90.2,Memphis 35.1 -90,Little Rock 34.7 -92.3,New Orleans 30 -90.1,Jackson 32.3 -90.2,Birmingham 33.5 -86.8,Nashville 36.2 -86.8,Louisville 38.3 -85.8,Indianapolis 39.8 -86.2,Detroit 42.3 -83,Columbus 40 -83,Milwaukee 43 -87.9,Pittsburgh 40.4 -80,Charlotte 35.2 -80.8,Washington 38.9 -77,Boston 42.4 -71.1,Jacksonville 30.3 -81.7,Buffalo 42.9 -78.9,Cheyenne 41.1 -104.8`,`Topeka 39 -95.7,Lawrence 39 -95.2,Manhattan 39.2 -96.6,Salina 38.8 -97.6,Hutchinson 38.1 -97.9,Emporia 38.4 -96.2,Hays 38.9 -99.3,Dodge City 37.8 -100,Great Bend 38.4 -98.8,Pittsburg 37.4 -94.7,Joplin 37.1 -94.5,Springfield 37.2 -93.3,Columbia 39 -92.3,St. Joseph 39.8 -94.8,Lincoln 40.8 -96.7,Grand Island 40.9 -98.3,North Platte 41.1 -100.8,Kearney 40.7 -99.1,Enid 36.4 -97.9,Stillwater 36.1 -97.1,Norman 35.2 -97.4,Lawton 34.6 -98.4,Ardmore 34.2 -97.1,McAlester 34.9 -95.8,Bartlesville 36.7 -96,Ponca City 36.7 -97.1,Woodward 36.4 -99.4,Muskogee 35.7 -95.4,Fort Smith 35.4 -94.4,Fayetteville 36.1 -94.2,Arkansas City 37.1 -97,Liberal 37 -100.9,Garden City 38 -100.9,Sedalia 38.7 -93.2,Ottawa 38.6 -95.3,Chanute 37.7 -95.5,Wellington 37.3 -97.4,El Dorado 37.8 -96.9,McPherson 38.4 -97.7,Concordia 39.6 -97.7,Beatrice 40.3 -96.7,Wichita Falls 33.9 -98.5,Sherman 33.6 -96.6,Elk City 35.4 -99.4,Guymon 36.7 -101.5,Newton 38 -97.3,Derby 37.5 -97.3,Andover 37.7 -97.1,Haysville 37.6 -97.4,Goddard 37.7 -97.6,Mulvane 37.5 -97.2,Augusta 37.7 -97,Winfield 37.2 -97,Kingman 37.6 -98.1,Pratt 37.6 -98.7,Greensburg 37.6 -99.3,Coldwater 37.3 -99.3,Medicine Lodge 37.3 -98.6,Anthony 37.2 -98,Harper 37.3 -98,Lyons 38.3 -98.2,Sterling 38.2 -98.2,Larned 38.2 -99.1,Kinsley 37.9 -99.4,Ness City 38.5 -99.9,La Crosse 38.5 -99.3,Russell 38.9 -98.9,Ellsworth 38.7 -98.2,Lindsborg 38.6 -97.7,Abilene 38.9 -97.2,Junction City 39 -96.8,Herington 38.7 -96.9,Marion 38.3 -97,Hillsboro 38.4 -97.2,Council Grove 38.7 -96.5,Eureka 37.8 -96.3,Howard 37.5 -96.3,Sedan 37.1 -96.2,Fredonia 37.5 -95.8,Independence 37.2 -95.7,Coffeyville 37 -95.6,Parsons 37.3 -95.3,Iola 37.9 -95.4,Fort Scott 37.8 -94.7,Burlington 38.2 -95.7,Garnett 38.3 -95.2,Paola 38.6 -94.9,Olathe 38.9 -94.8,Holton 39.5 -95.7,Marysville 39.8 -96.6,Clay Center 39.4 -97.1,Beloit 39.5 -98.1,Osborne 39.4 -98.7,Phillipsburg 39.8 -99.3,WaKeeney 39 -99.9,Colby 39.4 -101,Scott City 38.5 -100.9,Meade 37.3 -100.3,Ashland 37.2 -99.8,Alva 36.8 -98.7,Cherokee 36.8 -98.4,Blackwell 36.8 -97.3,Perry 36.3 -97.3,Pawhuska 36.7 -96.3,Fairview 36.3 -98.5,Watonga 35.8 -98.4,Kingfisher 35.9 -97.9,Guthrie 35.9 -97.4,Cushing 36 -96.8,Claremore 36.3 -95.6,Vinita 36.6 -95.2,Miami OK 36.9 -94.9,Okmulgee 35.6 -96,Shawnee 35.3 -96.9,El Reno 35.5 -98,Moore 35.3 -97.5,Clinton 35.5 -99,Weatherford 35.5 -98.7,Anadarko 35.1 -98.2,Chickasha 35 -97.9,Duncan 34.5 -98,Altus 34.6 -99.3,Ada 34.8 -96.7,Durant 34 -96.4,Seminole 35.2 -96.7,Sayre 35.3 -99.6,Hobart 35 -99.1,Pauls Valley 34.7 -97.2,Carthage 37.2 -94.3,Nevada 37.8 -94.4,Clinton MO 38.4 -93.8,Harrisonville 38.7 -94.3,Warrensburg 38.8 -93.7,Falls City 40.1 -95.6,Hebron 40.2 -97.6,Hastings 40.6 -98.4,McCook 40.2 -100.6,York 40.9 -97.6,Spokane 47.7 -117.4,Tacoma 47.3 -122.4,Yakima 46.6 -120.5,Eugene 44.1 -123.1,Salem 44.9 -123,Medford 42.3 -122.9,Bend 44.1 -121.3,Sacramento 38.6 -121.5,San Jose 37.3 -121.9,Fresno 36.7 -119.8,Bakersfield 35.4 -119,Redding 40.6 -122.4,Reno 39.5 -119.8,Elko 40.8 -115.8,Tucson 32.2 -111,Flagstaff 35.2 -111.6,Yuma 32.7 -114.6,Provo 40.2 -111.7,St. George 37.1 -113.6,Idaho Falls 43.5 -112,Twin Falls 42.6 -114.5,Missoula 46.9 -114,Great Falls 47.5 -111.3,Bozeman 45.7 -111,Miles City 46.4 -105.8,Casper 42.9 -106.3,Laramie 41.3 -105.6,Rock Springs 41.6 -109.2,Sheridan 44.8 -107,Colorado Springs 38.8 -104.8,Pueblo 38.3 -104.6,Grand Junction 39.1 -108.6,Fort Collins 40.6 -105.1,Limon 39.3 -103.7,Lamar 38.1 -102.6,Santa Fe 35.7 -105.9,Roswell 33.4 -104.5,Las Cruces 32.3 -106.8,Clovis 34.4 -103.2,Austin 30.3 -97.7,Fort Worth 32.8 -97.3,Waco 31.5 -97.1,Abilene TX 32.4 -99.7,Midland 32 -102.1,San Angelo 31.5 -100.4,Laredo 27.5 -99.5,Corpus Christi 27.8 -97.4,Brownsville 25.9 -97.5,Tyler 32.4 -95.3,Beaumont 30.1 -94.1,Bismarck 46.8 -100.8,Minot 48.2 -101.3,Grand Forks 47.9 -97,Rapid City 44.1 -103.2,Pierre 44.4 -100.3,Aberdeen 45.5 -98.5,Scottsbluff 41.9 -103.7,Norfolk 42 -97.4,Duluth 46.8 -92.1,Rochester 44 -92.5,St. Cloud 45.6 -94.2,Bemidji 47.5 -94.9,Sioux City 42.5 -96.4,Cedar Rapids 42 -91.7,Davenport 41.5 -90.6,Mason City 43.2 -93.2,Madison 43.1 -89.4,Green Bay 44.5 -88,Eau Claire 44.8 -91.5,Wausau 45 -89.6,Peoria 40.7 -89.6,Springfield IL 39.8 -89.6,Champaign 40.1 -88.2,Rockford 42.3 -89.1,Carbondale 37.7 -89.2,Fort Wayne 41.1 -85.1,Evansville 38 -87.6,South Bend 41.7 -86.3,Terre Haute 39.5 -87.4,Grand Rapids 43 -85.7,Lansing 42.7 -84.6,Traverse City 44.8 -85.6,Marquette 46.5 -87.4,Cleveland 41.5 -81.7,Cincinnati 39.1 -84.5,Toledo 41.7 -83.6,Dayton 39.8 -84.2,Lexington 38 -84.5,Bowling Green 37 -86.4,Paducah 37.1 -88.6,Knoxville 36 -83.9,Chattanooga 35 -85.3,Jackson TN 35.6 -88.8,Huntsville 34.7 -86.6,Montgomery 32.4 -86.3,Mobile 30.7 -88,Tupelo 34.3 -88.7,Hattiesburg 31.3 -89.3,Jonesboro 35.8 -90.7,Texarkana 33.4 -94,Shreveport 32.5 -93.8,Monroe 32.5 -92.1,Alexandria 31.3 -92.4,Baton Rouge 30.4 -91.1,Lafayette 30.2 -92,Lake Charles 30.2 -93.2,Savannah 32.1 -81.1,Macon 32.8 -83.6,Albany GA 31.6 -84.2,Augusta GA 33.5 -82,Tallahassee 30.4 -84.3,Pensacola 30.4 -87.2,Orlando 28.5 -81.4,Tampa 27.9 -82.5,Fort Myers 26.6 -81.9,Gainesville 29.7 -82.3,Columbia SC 34 -81,Charleston 32.8 -79.9,Greenville 34.9 -82.4,Raleigh 35.8 -78.6,Greensboro 36.1 -79.8,Asheville 35.6 -82.6,Wilmington 34.2 -77.9,Richmond 37.5 -77.4,Norfolk VA 36.8 -76.3,Roanoke 37.3 -79.9,Charleston WV 38.3 -81.6,Morgantown 39.6 -80,Baltimore 39.3 -76.6,Philadelphia 40 -75.2,Harrisburg 40.3 -76.9,Erie 42.1 -80.1,Scranton 41.4 -75.7,Albany 42.7 -73.8,Syracuse 43 -76.1,Rochester NY 43.2 -77.6,Hartford 41.8 -72.7,Providence 41.8 -71.4,Burlington VT 44.5 -73.2,Concord 43.2 -71.5,Portland ME 43.7 -70.3,Bangor 44.8 -68.8`,`Owensboro 37.8 -87.1,Henderson 37.8 -87.6,Hopkinsville 36.9 -87.5,Madisonville 37.3 -87.5,Murray 36.6 -88.3,Mayfield 36.7 -88.6,Benton 36.9 -88.4,Princeton 37.1 -87.9,Cadiz 36.9 -87.8,Marion 37.3 -88.1,Morganfield 37.7 -87.9,Dawson Springs 37.2 -87.7,Central City 37.3 -87.1,Greenville 37.2 -87.2,Russellville 36.8 -86.9,Franklin 36.7 -86.6,Scottsville 36.8 -86.2,Glasgow 37 -85.9,Cave City 37.1 -86,Munfordville 37.3 -85.9,Leitchfield 37.5 -86.3,Hartford 37.5 -86.9,Beaver Dam 37.4 -86.9,Morgantown 37.2 -86.7,Brownsville 37.2 -86.3,Hardinsburg 37.8 -86.5,Brandenburg 38 -86.2,Elizabethtown 37.7 -85.9,Radcliff 37.8 -85.9,Hodgenville 37.6 -85.7,Bardstown 37.8 -85.5,Shepherdsville 38 -85.7,Shelbyville 38.2 -85.2,La Grange 38.4 -85.4,Bedford 38.6 -85.3,Carrollton 38.7 -85.2,Taylorsville 38 -85.3,Lawrenceburg 38 -84.9,Frankfort 38.2 -84.9,Georgetown 38.2 -84.6,Versailles 38.1 -84.7,Nicholasville 37.9 -84.6,Richmond 37.7 -84.3,Berea 37.6 -84.3,Danville 37.6 -84.8,Harrodsburg 37.8 -84.8,Lebanon 37.6 -85.3,Springfield 37.7 -85.2,Campbellsville 37.3 -85.3,Greensburg 37.3 -85.5,Columbia 37.1 -85.3,Tompkinsville 36.7 -85.7,Burkesville 36.8 -85.4,Albany 36.7 -85.1,Monticello 36.8 -84.8,Somerset 37.1 -84.6,Liberty 37.3 -84.9,Stanford 37.5 -84.7,Mount Vernon 37.4 -84.3,London 37.1 -84.1,Corbin 36.9 -84.1,Williamsburg 36.7 -84.2,Barbourville 36.9 -83.9,Middlesboro 36.6 -83.7,Harlan 36.8 -83.3,Manchester 37.2 -83.8,Hyden 37.2 -83.4,Hazard 37.2 -83.2,Whitesburg 37.1 -82.8,Pikeville 37.5 -82.5,Prestonsburg 37.7 -82.8,Paintsville 37.8 -82.8,Inez 37.9 -82.5,Louisa 38.1 -82.6,Ashland 38.5 -82.6,Grayson 38.3 -83,Morehead 38.2 -83.4,West Liberty 37.9 -83.3,Jackson 37.6 -83.4,Beattyville 37.6 -83.7,Stanton 37.8 -83.9,Winchester 38 -84.2,Mount Sterling 38.1 -83.9,Flemingsburg 38.4 -83.7,Maysville 38.6 -83.8,Cynthiana 38.4 -84.3,Paris 38.2 -84.3,Williamstown 38.6 -84.6,Florence 39 -84.6,Covington 39.1 -84.5,Clarksville 36.5 -87.4,Murfreesboro 35.8 -86.4,Cookeville 36.2 -85.5,Columbia 35.6 -87,Dyersburg 36 -89.4,Johnson City 36.3 -82.4,Crossville 35.9 -85,Bloomington 39.2 -86.5,Muncie 40.2 -85.4,Lafayette 40.4 -86.9,Kokomo 40.5 -86.1,Vincennes 38.7 -87.5,New Albany 38.3 -85.8,Jasper 38.4 -86.9,Akron 41.1 -81.5,Youngstown 41.1 -80.6,Lima 40.7 -84.1,Mansfield 40.8 -82.5,Zanesville 39.9 -82,Athens 39.3 -82.1,Portsmouth 38.7 -83,Decatur 39.8 -89,Bloomington 40.5 -89,Quincy 39.9 -91.4,Marion 37.7 -88.9,Effingham 39.1 -88.5,Kankakee 41.1 -87.9,Galesburg 40.9 -90.4,Jefferson City 38.6 -92.2,Cape Girardeau 37.3 -89.5,Poplar Bluff 36.8 -90.4,Rolla 37.9 -91.8,Kirksville 40.2 -92.6,Sikeston 36.9 -89.6,West Plains 36.7 -91.9,Pine Bluff 34.2 -92,Conway 35.1 -92.4,Hot Springs 34.5 -93.1,El Dorado 33.2 -92.7,Harrison 36.2 -93.1,Batesville 35.8 -91.6,Gulfport 30.4 -89.1,Meridian 32.4 -88.7,Greenville 33.4 -91.1,Columbus 33.5 -88.4,Oxford 34.4 -89.5,Vicksburg 32.4 -90.9,Tuscaloosa 33.2 -87.6,Dothan 31.2 -85.4,Decatur 34.6 -87,Florence 34.8 -87.7,Gadsden 34 -86,Selma 32.4 -87,Cullman 34.2 -86.8,Houma 29.6 -90.7,Hammond 30.5 -90.5,Ruston 32.5 -92.6,Natchitoches 31.8 -93.1,Opelousas 30.5 -92.1,Columbus 32.5 -85,Athens 34 -83.4,Valdosta 30.8 -83.3,Rome 34.3 -85.2,Dalton 34.8 -85,Waycross 31.2 -82.4,Dublin 32.5 -82.9,Panama City 30.2 -85.7,Ocala 29.2 -82.1,Daytona Beach 29.2 -81,Sarasota 27.3 -82.5,West Palm Beach 26.7 -80.1,Lake City 30.2 -82.6,Key West 24.6 -81.8,Florence 34.2 -79.8,Myrtle Beach 33.7 -78.9,Spartanburg 35 -81.9,Anderson 34.5 -82.7,Sumter 33.9 -80.3,Fayetteville 35.1 -78.9,Winston-Salem 36.1 -80.2,Hickory 35.7 -81.3,Greenville 35.6 -77.4,New Bern 35.1 -77,Boone 36.2 -81.7,Charlottesville 38 -78.5,Lynchburg 37.4 -79.1,Danville 36.6 -79.4,Bristol 36.6 -82.2,Winchester 39.2 -78.2,Harrisonburg 38.4 -78.9,Huntington 38.4 -82.4,Beckley 37.8 -81.2,Parkersburg 39.3 -81.6,Wheeling 40.1 -80.7,Martinsburg 39.5 -78,Frederick 39.4 -77.4,Hagerstown 39.6 -77.7,Salisbury 38.4 -75.6,Annapolis 39 -76.5,Cumberland 39.7 -78.8,Dover 39.2 -75.5,Wilmington 39.7 -75.5,Georgetown 38.7 -75.4,Newark 40.7 -74.2,Trenton 40.2 -74.8,Atlantic City 39.4 -74.4,Toms River 40 -74.2,Allentown 40.6 -75.5,Altoona 40.5 -78.4,State College 40.8 -77.9,Williamsport 41.2 -77,Johnstown 40.3 -78.9,Lancaster 40 -76.3,Binghamton 42.1 -75.9,Utica 43.1 -75.2,Watertown 44 -75.9,Plattsburgh 44.7 -73.5,Poughkeepsie 41.7 -73.9,Elmira 42.1 -76.8,New Haven 41.3 -72.9,Stamford 41.1 -73.5,Waterbury 41.6 -73,New London 41.4 -72.1,Newport 41.5 -71.3,Woonsocket 42 -71.5,Westerly 41.4 -71.8,Worcester 42.3 -71.8,Springfield 42.1 -72.6,Pittsfield 42.5 -73.3,Hyannis 41.7 -70.3,Montpelier 44.3 -72.6,Rutland 43.6 -73,Brattleboro 42.9 -72.6,Newport 44.9 -72.2,Manchester 43 -71.5,Keene 42.9 -72.3,Berlin 44.5 -71.2,Laconia 43.5 -71.5,Augusta 44.3 -69.8,Lewiston 44.1 -70.2,Presque Isle 46.7 -68,Houlton 46.1 -67.8,Flint 43 -83.7,Saginaw 43.4 -84,Kalamazoo 42.3 -85.6,Alpena 45.1 -83.4,Escanaba 45.7 -87.1,Sault Ste. Marie 46.5 -84.3,La Crosse 43.8 -91.2,Appleton 44.3 -88.4,Sheboygan 43.8 -87.7,Superior 46.7 -92.1,Rhinelander 45.6 -89.4,Mankato 44.2 -94,Brainerd 46.4 -94.2,Willmar 45.1 -95,International Falls 48.6 -93.4,Moorhead 46.9 -96.8,Worthington 43.6 -95.6,Waterloo 42.5 -92.3,Dubuque 42.5 -90.7,Ames 42 -93.6,Council Bluffs 41.3 -95.9,Ottumwa 41 -92.4,Fort Dodge 42.5 -94.2,Dickinson 46.9 -102.8,Williston 48.1 -103.6,Jamestown 46.9 -98.7,Devils Lake 48.1 -98.9,Watertown 44.9 -97.1,Mitchell 43.7 -98,Huron 44.4 -98.2,Spearfish 44.5 -103.9,Columbus 41.4 -97.4,Alliance 42.1 -102.9,Valentine 42.9 -100.6,Sidney 41.1 -103,Denton 33.2 -97.1,Temple 31.1 -97.3,Victoria 28.8 -97,Lufkin 31.3 -94.7,McAllen 26.2 -98.2,Del Rio 29.4 -100.9,Paris 33.7 -95.6,College Station 30.6 -96.3,Farmington 36.7 -108.2,Gallup 35.5 -108.7,Carlsbad 32.4 -104.2,Alamogordo 32.9 -106,Tucumcari 35.2 -103.7,Greeley 40.4 -104.7,Durango 37.3 -107.9,Sterling 40.6 -103.2,Alamosa 37.5 -105.9,Burlington 39.3 -102.3,Gillette 44.3 -105.5,Cody 44.5 -109.1,Riverton 43 -108.4,Evanston 41.3 -111,Helena 46.6 -112,Kalispell 48.2 -114.3,Havre 48.5 -109.7,Glendive 47.1 -104.7,Butte 46 -112.5,Pocatello 42.9 -112.4,Lewiston 46.4 -117,Coeur d’Alene 47.7 -116.8,Salmon 45.2 -113.9,Ogden 41.2 -112,Logan 41.7 -111.8,Moab 38.6 -109.5,Cedar City 37.7 -113.1,Vernal 40.5 -109.5,Prescott 34.5 -112.5,Kingman 35.2 -114.1,Show Low 34.3 -110,Nogales 31.3 -110.9,Page 36.9 -111.5,Carson City 39.2 -119.8,Winnemucca 41 -117.7,Ely 39.2 -114.9,Tonopah 38.1 -117.2,Eureka 40.8 -124.2,Chico 39.7 -121.8,Stockton 38 -121.3,Santa Barbara 34.4 -119.7,Riverside 34 -117.4,Barstow 34.9 -117,El Centro 32.8 -115.6,Pendleton 45.7 -118.8,Roseburg 43.2 -123.3,Klamath Falls 42.2 -121.8,Astoria 46.2 -123.8,Burns 43.6 -119.1,Bellingham 48.7 -122.5,Wenatchee 47.4 -120.3,Vancouver 45.6 -122.7,Walla Walla 46.1 -118.3,Olympia 47 -122.9`].flatMap((list,tier)=>list.split(',').map(e=>{const q=e.split(' '),lon=+q.pop(),lat=+q.pop();return[q.join(' '),...ll(lon,lat),tier]}));
+// Real NEXRAD (WSR-88D) sites: id lat lon
+const SITES='KABR 45.456 -98.413,KABX 35.150 -106.823,KAKQ 36.984 -77.007,KAMA 35.233 -101.709,KAMX 25.611 -80.413,KAPX 44.907 -84.720,KARX 43.823 -91.191,KATX 48.195 -122.494,KBBX 39.496 -121.632,KBGM 42.200 -75.985,KBHX 40.498 -124.292,KBIS 46.771 -100.760,KBLX 45.854 -108.606,KBMX 33.172 -86.770,KBOX 41.956 -71.138,KBRO 25.916 -97.419,KBUF 42.949 -78.737,KBYX 24.597 -81.703,KCAE 33.949 -81.119,KCBW 46.039 -67.807,KCBX 43.491 -116.234,KCCX 40.923 -78.004,KCLE 41.413 -81.860,KCLX 32.656 -81.042,KCRP 27.784 -97.511,KCXX 44.511 -73.166,KCYS 41.152 -104.806,KDAX 38.501 -121.677,KDDC 37.761 -99.968,KDFX 29.273 -100.280,KDGX 32.280 -89.984,KDIX 39.947 -74.411,KDLH 46.837 -92.210,KDMX 41.731 -93.723,KDOX 38.826 -75.440,KDTX 42.700 -83.472,KDVN 41.612 -90.581,KDYX 32.538 -99.254,KEAX 38.810 -94.264,KEMX 31.894 -110.630,KENX 42.586 -74.064,KEOX 31.460 -85.459,KEPZ 31.873 -106.698,KESX 35.701 -114.891,KEVX 30.564 -85.921,KEWX 29.704 -98.028,KEYX 35.098 -117.560,KFCX 37.024 -80.274,KFDR 34.362 -98.976,KFDX 34.635 -103.629,KFFC 33.363 -84.566,KFSD 43.588 -96.729,KFSX 34.574 -111.198,KFTG 39.787 -104.545,KFWS 32.573 -97.303,KGGW 48.206 -106.624,KGJX 39.062 -108.213,KGLD 39.367 -101.700,KGRB 44.498 -88.111,KGRK 30.722 -97.383,KGRR 42.894 -85.545,KGSP 34.883 -82.220,KGWX 33.897 -88.329,KGYX 43.891 -70.257,KHDC 30.519 -90.407,KHDX 33.076 -106.122,KHGX 29.472 -95.079,KHNX 36.314 -119.631,KHPX 36.737 -87.285,KHTX 34.931 -86.084,KICT 37.654 -97.442,KICX 37.591 -112.862,KILN 39.420 -83.822,KILX 40.151 -89.337,KIND 39.708 -86.280,KINX 36.175 -95.564,KIWA 33.289 -111.669,KIWX 41.409 -85.700,KJAX 30.484 -81.702,KJGX 32.675 -83.351,KJKL 37.591 -83.313,KLBB 33.654 -101.814,KLCH 30.125 -93.216,KLGX 47.116 -124.107,KLIX 30.337 -89.825,KLNX 41.958 -100.576,KLOT 41.604 -88.085,KLRX 40.740 -116.803,KLSX 38.699 -90.683,KLTX 33.989 -78.429,KLVX 37.975 -85.944,KLWX 38.976 -77.488,KLZK 34.836 -92.262,KMAF 31.943 -102.189,KMAX 42.081 -122.716,KMBX 48.392 -100.864,KMHX 34.776 -76.876,KMKX 42.968 -88.551,KMLB 28.113 -80.654,KMOB 30.679 -88.240,KMPX 44.849 -93.565,KMQT 46.531 -87.548,KMRX 36.168 -83.402,KMSX 47.041 -113.986,KMTX 41.263 -112.447,KMUX 37.155 -121.897,KMVX 47.528 -97.325,KMXX 32.537 -85.790,KNKX 32.919 -117.042,KNQA 35.345 -89.873,KOAX 41.320 -96.366,KOHX 36.247 -86.562,KOKX 40.866 -72.864,KOTX 47.681 -117.626,KPAH 37.068 -88.772,KPBZ 40.532 -80.218,KPDT 45.691 -118.853,KPOE 31.155 -92.976,KPUX 38.459 -104.181,KRAX 35.665 -78.490,KRGX 39.754 -119.461,KRIW 43.066 -108.477,KRLX 38.312 -81.724,KRTX 45.715 -122.964,KSFX 43.106 -112.685,KSGF 37.235 -93.400,KSHV 32.451 -93.841,KSJT 31.371 -100.492,KSOX 33.818 -117.635,KSRX 35.291 -94.362,KTBW 27.705 -82.402,KTFX 47.460 -111.384,KTLH 30.398 -84.329,KTLX 35.333 -97.278,KTWX 38.997 -96.233,KTYX 43.756 -75.680,KUDX 44.125 -102.829,KUEX 40.321 -98.442,KVAX 30.890 -83.002,KVBX 34.838 -120.396,KVNX 36.741 -98.127,KVTX 34.412 -119.179,KVWX 38.260 -87.725,KYUX 32.495 -114.656'.split(',').map(e=>{const[id,a,o]=e.split(' '),[x,y]=ll(+o,+a);return{id,x,y}});
+const RANGE=26;// map units, about 143 miles
+let SX=RX,SY=RY,site=null;
+const nearSite=(x,y)=>SITES.reduce((a,c)=>Math.hypot(c.x-x,c.y-y)<Math.hypot(a.x-x,a.y-y)?c:a);
+function setRadar(n){site=n;SX=n.x;SY=n.y;frames=[];const e=$('site');if(e)e.value=n.id;scanT=t;render()}
+function shapes(data){if(!data)return null;const path=new Path2D();for(const f of data.features){const q=f.geometry;if(!q)continue;for(const poly of q.type=='Polygon'?[q.coordinates]:q.coordinates)for(const ring of poly){const[a,c]=ring[0];if(a<-125||a>-66||c<24||c>50)continue;ring.forEach(([lon,lat],i)=>{const[x,y]=ll(lon,lat);i?path.lineTo(x,y):path.moveTo(x,y)});path.closePath()}}return path}
+let STATES=null,COUNTIES=null,mapNote='Loading state and county lines…';
+const GEO='https://cdn.jsdelivr.net/npm/@amcharts/amcharts5-geodata@5.1.4/';
+async function load(file){let m;try{m=await import(GEO+file)}catch(e){m=await import(GEO+file+'/+esm')}
+const name='am5geodata_'+file.replace('.js','').replaceAll('/','_'),data=[m.default,m.default&&m.default.default,window[name]].find(d=>d&&d.features);if(!data)throw Error('no shapes in '+file);return shapes(data)}
+Promise.allSettled([load('usaLow.js'),load('region/usa/usaCountiesLow.js')]).then(([a,c])=>{STATES=a.value||null;COUNTIES=c.value||null;
+mapNote=[a.status=='rejected'&&'State lines did not load: '+a.reason.message,c.status=='rejected'&&'County lines did not load: '+c.reason.message].filter(Boolean).join(' | ')});
+const US='-124.7,48.4 -123,49 -95.2,49 -95.2,49.4 -89.5,48 -84.8,46.5 -82.5,45.3 -82.5,42.9 -83.1,42 -79,42.8 -79,43.3 -76.5,43.6 -74.7,45 -71.5,45 -69.2,47.5 -67.8,47.1 -67,44.8 -70.2,43.6 -70,41.7 -74,40.6 -75,38.9 -76,37 -75.5,35.2 -78,33.9 -81,32 -81.4,30.5 -80,26.8 -80.4,25.2 -81.8,26 -82.8,28 -84,30 -85.4,29.7 -89,30.2 -89.3,29 -93.8,29.7 -97,28 -97.4,25.9 -99.5,27.5 -101.4,29.8 -103,29 -104.5,29.6 -106.5,31.8 -111,31.3 -114.8,32.5 -117.1,32.5 -120.6,34.6 -122.4,37.2 -124.4,40.4 -124,46.2 -124.7,48.4';
+const LAKES=['-92,46.7 -88,48 -84.8,46.5 -87,46.5 -90,46.6 -92,46.7','-87.8,41.7 -87.9,44 -86.5,45.8 -85,46 -86.3,43 -87,41.7 -87.8,41.7','-84.7,45.8 -81.5,45.3 -81.7,43.2 -82.5,43 -84,43.8 -83.4,45 -84.7,45.8','-83.3,41.7 -79,42.8 -81,42.3 -83.3,41.7'];
+const RIVERS=['-95,47.2 -91,43 -91.4,40.4 -90.2,38.6 -89.1,37 -90,35 -91.2,32 -89.3,29','-111,45.9 -104,48 -100.4,46.5 -96,41.3 -94.6,39.1 -90.2,38.8','-80,40.4 -82,38.5 -84.5,39.1 -85.8,38.3 -87.5,37.9 -89.1,37'];
+const line=(str,c,w)=>{g.strokeStyle=c;g.lineWidth=w/Z;g.beginPath();str.split(' ').forEach((q,i)=>{const[x,y]=ll(...q.split(',').map(Number));i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()};
+function land(){const p=STATES||new Path2D('M'+US.split(' ').map(q=>ll(...q.split(',').map(Number)).join(' ')).join('L')+'Z');g.fillStyle='#17263a';g.fill(p)}
+function geography(){g.lineJoin='round';if(COUNTIES&&Z>=3){g.strokeStyle='#b8d0f02e';g.lineWidth=.7/Z;g.stroke(COUNTIES)}if(STATES){g.strokeStyle='#000a';g.lineWidth=3.4/Z;g.stroke(STATES);g.strokeStyle='#b9d4f5';g.lineWidth=1.3/Z;g.stroke(STATES)}else line(US,'#b9d4f5',1.6)}
+let Z=1,OX=0,OY=0;
+function zoom(f,sx=300,sy=300){const n=Math.min(500,Math.max(1,Z*f)),wx=OX+sx/Z,wy=OY+sy/Z;Z=n;pan(wx-sx/n,wy-sy/n)}
+function pan(x,y){const m=600-600/Z;OX=Math.min(m,Math.max(0,x));OY=Math.min(m,Math.max(0,y))}
+const KEYS={Reflectivity:'Rain and hail intensity. Blue and green are light, yellow and orange heavy, red, pink, purple and white increasingly intense. A hook shape on the southwest side hints at rotation.',Velocity:'Green and cyan move toward the radar (white dot), red and orange move away. Brighter colors are faster, and the strongest winds turn deep: blue to violet toward the radar, orange to plum away. Bright green beside bright red means rotation.','Storm-relative':'Velocity with storm motion removed, so rotation stands out.',Correlation:'Dark red and pink are uniform rain. Orange and yellow suggest hail or mixed precipitation. Ragged colors at edges are weak echo. A blue spot in a rotating hook means lofted debris: a tornado is on the ground.'};
+let view='Reflectivity',storms=[],warns=[],pts=[],t=0,run=false,speed=1,score=0,last=0,scan=0,scanT=0;
+const say=s=>{const p=document.createElement('p');p.textContent=s;p.className=/false alarm/.test(s)?'':/verified|New best/.test(s)?'good':/tornado/i.test(s)?'tor':/severe|hail|wind/i.test(s)?'svr':'';$('log').prepend(p)};
+const rnd=(a,c)=>a+Math.random()*(c-a);
+// give each new storm room: check its whole life against the storms already placed
+const REACH={super:4,bigcore:5,line:7.5,bow:5.5,hail:3,multi:3.5,cells:2.5,showers:3.5};
+function spread(list){const now=t,done=[];for(const s of list){let best=null;
+for(let tries=0;tries<80;tries++){if(tries){s.x=RX+rnd(-23,24);s.y=RY+rnd(-26,29);delete s.mv}
+const path=new Map();let room=1e9;for(let T=Math.ceil((s.born+30)/20)*20;T<s.born+6*end(s)-20;T+=20){t=T;const p=pos(s);path.set(T,p);
+for(const o of done){const q=o.path.get(T);if(q)room=Math.min(room,Math.hypot(p[0]-q[0],p[1]-q[1])-REACH[s.mode]-REACH[o.mode])}}
+if(!best||room>best.room)best={room,path,x:s.x,y:s.y,mv:s.mv,mode:s.mode};if(room>=1)break}
+s.x=best.x;s.y=best.y;s.mv=best.mv;done.push(best)}t=now}
+function reset(sp){const day=DAYS[$('day').value],kinds=Array.from({length:[30,35,40,48,55][+$('day').value]},()=>day[1][Math.floor(Math.random()*day[1].length)]);frames=[];beep(500,2);
+storms=kinds.map((k,i)=>{const on=rnd(28,38),int=k=='sev'||k=='tor'?day[2][Math.floor(rnd(0,day[2].length))]:1;const mode=k=='sev'?['hail','bow','line','multi'][Math.floor(Math.random()*4)]:k=='rain'?['cells','multi','showers'][Math.floor(Math.random()*3)]:Math.random()<.3?'bigcore':'super';return{k,int,mode,hail:mode=='hail',born:i*((3578*sp-500)/(kinds.length-1))+22*sp+rnd(0,5),x:RX+rnd(-23,24),y:RY+rnd(-26,29),on,off:on+(k=='tor'?rnd(4,35):rnd(18,26)),seen:0,cov:0,lead:null,rep:false}});
+setRadar(nearSite(RX,RY));spread(storms);window.histEnd=0;window.histClock=false;window.histShift=false;tracks=[];watches=[];warns=[];pts=[];t=0;score=0;scan=0;scanT=0;speed=sp;run=true;$('pause').textContent='Pause';$('log').textContent='';say(`Day ${today.n} started. Watch for new cells near the radar in ${today.name}.`);Z=6;pan(RX+5-50,RY-50);drawTracks();render()}
+// every storm gets its own motion (heading, speed, bend, wobble, late turn), and its tornado follows it
+const newMotion=()=>{const h=rnd(-75,25)*Math.PI/180,v=rnd(1.7,3.4);return{vx:Math.cos(h)*v,vy:Math.sin(h)*v,v,bend:rnd(-.55,.55),wig:rnd(.03,.3),per:rnd(2,6),ph:rnd(0,6.3),hook:Math.random()<.35?(Math.random()<.5?-1:1)*rnd(.5,1.4):0}};
+const age=s=>(t-s.born)/6,pos=s=>{const a=age(s),m=s.mv??=newMotion(),D=s.mD??s.off-s.on;if(s.aim){const{p,l}=s.aim,d=(a-s.on)/D*l.at(-1);let i=1;while(i<p.length-1&&l[i]<d)i++;const q=p[i-1],r=p[i],n=l[i]-l[i-1]||1,h=(d-l[i-1])/n;m.vx=(r[0]-q[0])/n*m.v;m.vy=(r[1]-q[1])/n*m.v;return[q[0]+(r[0]-q[0])*h,q[1]+(r[1]-q[1])*h]}const u=Math.max(0,a-(s.mon??s.on)),f=u/D,c=Math.min(f,1.2),len=m.v*K*.4*D,
+side=len*(m.bend*(c*c+2.4*(f-c))+m.hook*Math.max(0,c-.6)**2*3)+m.wig*Math.min(1,u/4)*(Math.sin(u/m.per+m.ph)-Math.sin(m.ph));
+return[s.x+(m.vx*a*K*.4)-m.vy/m.v*side,s.y+(m.vy*a*K*.4)+m.vx/m.v*side]},alive=s=>age(s)>0&&age(s)<end(s),end=s=>s.aim?s.off+10:s.k=='tor'?Math.max(80,s.off+35):75;
+const grow=s=>Math.min(1,age(s)/22,(end(s)-age(s))/15);
+const spin=s=>s.k=='tor'?Math.max(0,Math.min(1,(age(s)-s.on+18)/18))*(age(s)<s.off+5):s.k=='spin'?.45*grow(s):0;
+const gust=s=>s.k=='sev'?Math.max(0,Math.min(1,(age(s)-s.on+15)/15))*(age(s)<s.off+5):0;
+const hazard=s=>alive(s)&&(s.k=='tor'||s.k=='sev')&&age(s)>=s.on&&age(s)<=s.off;
+const N=448,SK=K*.72,SIZE={super:.65,bigcore:.72,line:2.3,bow:1.45,hail:.6,multi:.85,cells:.52,showers:.72},hash=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)};
+function noise(x,y){const i=Math.floor(x),j=Math.floor(y),f=x-i,h=y-j,u=f*f*(3-2*f),v=h*h*(3-2*h),a=hash(i,j),c=hash(i+1,j),d=hash(i,j+1),e=hash(i+1,j+1);return a+(c-a)*u+(d-a+(a-c-d+e)*u)*v}
+const HOOKS=[
+[6,[[-10,2],[-27,8],[-33,21],[-27,32],[-16,32],[-11,25],[-15,20]]],
+[4.5,[[-8,4],[-14,18],[-22,32],[-32,38],[-38,32],[-33,24],[-24,24]]],
+[9,[[-9,2],[-24,12],[-28,24],[-20,30],[-11,26]]],
+[4,[[-10,3],[-22,8],[-29,19],[-23,29],[-12,28],[-9,19],[-15,13],[-22,17],[-19,23]]],
+[5,[[-6,0],[-24,3],[-38,14],[-37,29],[-25,36],[-11,33]]],
+[5,[[-10,2],[-25,11],[-30,23],[-22,31],[-12,27],[-17,22],[-14,18]]],
+[4.5,[[-9,3],[-18,8],[-30,7],[-22,13],[-29,25],[-20,32],[-10,29],[-5,34]]]];
+function seg(x,y,HOOK){let best=1e9;for(let i=1;i<HOOK.length;i++){const[a,c]=HOOK[i-1],[d,e]=HOOK[i],p=d-a,q=e-c,u=Math.max(0,Math.min(1,((x-a)*p+(y-c)*q)/(p*p+q*q)));best=Math.min(best,Math.hypot(x-a-u*p,y-c-u*q))}return best}
+// Big-core supercell: huge hail core, broad NE forward flank, and a small separate dot to the south where rotation forms
+const bigCore=(x,y,dx,dy)=>{let z=Math.max(echo(x,y,-45,-9,36,30,57),echo(x,y,-58,8,22,26,56),echo(x,y,-37,-9,27,23,69),echo(x,y,-42,-12,16,15,81),echo(x,y,-59,-36,17,14,65),echo(x,y,-42,19,11,17,64),echo(x,y,12,-25,50,30,56),echo(x,y,-8,-20,34,24,53),echo(x,y,42,-48,34,20,37),echo(x,y,-46,-55,11,20,47),echo(x,y,-23,17,17,10,50));
+z-=Math.max(echo(x,y,2,12,22,12,16),echo(x,y,-12,-52,15,14,11));return Math.max(z,echo(dx,dy,-18,20,7,6,66))};
+// outline around points (convex hull), used to fill the velocity gap between the main storm and the hook
+const hull=p=>{p=[...p].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const turn=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),half=q=>{const h=[];for(const v of q){while(h.length>1&&turn(h.at(-2),h.at(-1),v)<=0)h.pop();h.push(v)}h.pop();return h};return[...half(p),...half([...p].reverse())]};
+// Ellipse of echo; its long axis points northeast, downwind
+const echo=(x,y,cx,cy,a,c,top)=>{const u=(x-cx)*.89-(y-cy)*.45,v=(x-cx)*.45+(y-cy)*.89,q=(u/a)**2+(v/c)**2;return top*Math.exp(-q*q*.55-q*.15)};
+const DBZ=[[17,'5b7f8f'],[20,'79c7d8'],[22,'3f9fe0'],[25,'1f5fd0'],[27,'1b3a9e'],[30,'5ef06a'],[32,'2fd03a'],[35,'1ca628'],[37,'107a1a'],[40,'0a5512'],[42,'fff75a'],[45,'f0d020'],[47,'d4a814'],[50,'ffa024'],[52,'f0700c'],[55,'ff3020'],[57,'d01018'],[60,'96000c'],[62,'ff66ee'],[65,'c820c8'],[67,'8a2be2'],[70,'5a1a9a'],[73,'ffffff'],[99,'8ff6ff']];
+const CC=[[0.45,'0a0a50'],[0.55,'14148c'],[0.65,'2a4bd8'],[0.72,'2f86f0'],[0.78,'38c8f0'],[0.82,'30e0b0'],[0.85,'3fd060'],[0.88,'8ae040'],[0.9,'d8e62e'],[0.92,'ffe020'],[0.935,'f5b81e'],[0.95,'f8901a'],[0.96,'f26a14'],[0.968,'e8401c'],[0.976,'d81e2c'],[0.983,'b01030'],[0.99,'8e1240'],[0.996,'701050'],[1.003,'8a2070'],[1.012,'b0337a'],[1.022,'d860a8'],[9,'f0a0d0']];
+const VEL=[[-30,'4a12a0'],[-26,'2418b4'],[-22,'1450d8'],[-17,'18a8f0'],[-13,'38f0d8'],[-10,'38ff4a'],[-7,'18d42a'],[-4,'0f9a20'],[-2,'0b6418'],[-.8,'47664c'],[.8,'6e6e74'],[2,'74484a'],[4,'680c10'],[7,'9c1218'],[10,'d81a20'],[13,'ff3a3a'],[17,'ff9a30'],[22,'e06000'],[26,'e0189a'],[30,'a0107a'],[999,'6a0a5a']];
+const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)),fine=t=>t.map(([z,h])=>[z,rgb(h)]).flatMap(([z,c],i,a)=>{const n=a[i+1],prev=i?a[i-1][0]:null;if(!n||prev===null||z>90)return[[z,c]];return[[(prev+z)/2,c],[z,c.map((v,j)=>(v+n[1][j])/2)]]}),RGB=fine(DBZ);
+const shade=z=>{z=Math.floor(z/2)*2;let i=RGB.findIndex(e=>z<e[0]);if(i<0)i=RGB.length-1;const c=RGB[i][1],n=RGB[i+1];if(!n)return c;const lo=i?RGB[i-1][0]:15,f=Math.max(0,(z-lo)/(RGB[i][0]-lo))*.6;return c.map((v,j)=>v+(n[1][j]-v)*f)};
+const VELC=VEL.flatMap(([z,h],i)=>{const c=rgb(h),n=VEL[i+1];if(!i||!n)return[[z,c]];const lo=VEL[i-1][0],d=rgb(n[1]);return[0,1,2].map(j=>[lo+(z-lo)*(j+1)/3,c.map((v,q)=>v+(d[q]-v)*j/6)])}),CCC=fine(CC);
+const hsl=(hue,l)=>{const a=.8*Math.min(l,1-l),f=n=>{const k=(n+hue/30)%12;return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))};return[f(0),f(8),f(4)]};
+let renderJob=0;
+// tornado strength right now, 0 to 1 (EF0 to EF5), on the same build-up and fade curve as the damage survey
+const power=s=>{const f=Math.max(0,Math.min(1,(age(s)-s.on)/(s.off-s.on||1))),peak=s.trk?.peak??s.pk??(s.ef5?5:[1,3,4][s.int-1]);return peak*Math.sin(Math.PI*(.12+.76*f**(s.trk?.sk??1)))/5};
+// 0 in open country, up to 1 in the middle of a town; big cities cover more ground
+const townHit=([x,y])=>towns.reduce((m,[,a,c,tier])=>Math.max(m,1-Math.hypot(a-x,c-y)/[2.6,2,1.2,1.2][tier]),0);
+function render(){const job=++renderJob,at=scanT,out=[],now=t;t=at;const list=storms.filter(s=>alive(s)&&Math.hypot(pos(s)[0]-SX,pos(s)[1]-SY)<RANGE+8);t=now;
+const next=()=>{if(job!=renderJob)return;const s=list.shift();if(!s){frames.push(out);if(frames.length>8)frames.shift();return}const now=t;t=at;
+{let[cx,cy]=pos(s);const urban=s.k=='tor'&&hazard(s)?Math.min(1,townHit([cx,cy])*1.6):0,pw=s.k=='tor'&&hazard(s)?power(s):0,wreck=urban*(.3+.7*pw);if(s.k=='tor'||s.k=='spin'){cx+=18*SK*SIZE[s.mode];cy-=20*SK*SIZE[s.mode]}const c=document.createElement('canvas');c.width=c.height=N;const h=c.getContext('2d'),im=h.createImageData(N,N),r=spin(s),gr=grow(s),sk=SK*SIZE[s.mode],sz=.6+.4*gr,seed=s.seed??=Math.random()*90,sup=s.k=='tor'||s.k=='spin',[thick,path]=HOOKS[Math.floor(seed*7.31)%HOOKS.length],
+bits=[0,1,2,3].map(i=>[(hash(seed,i)-.5)*56,(hash(i,seed)-.5)*48,11+hash(seed+i,3)*13]);
+const gap=sup&&view!='Reflectivity'&&view!='Correlation'?hull(s.mode=='bigcore'?[[-18,26],[-42,18],[-32,-4],[0,-8],[30,-14],[6,20]]:[...path,[-4,-4],[24,-10],[30,10],[8,30]]):null;
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){let dx=(i-N/2)*192/N,dy=(j-N/2)*192/N;if(Math.hypot(dx,dy)>95)continue;
+if(Math.hypot(cx+dx*sk-SX,cy+dy*sk-SY)>RANGE)continue;
+{const px=cx+dx*sk-SX,py=cy+dy*sk-SY,a=(Math.floor(Math.atan2(py,px)*115)+.5)/115,q=(Math.floor(Math.hypot(px,py)/.07)+.5)*.07;dx=(SX+q*Math.cos(a)-cx)/sk;dy=(SY+q*Math.sin(a)-cy)/sk}
+const rx=cx+dx*sk-SX,ry=cy+dy*sk-SY,gr1=Math.floor(Math.hypot(rx,ry)/.07),az=Math.floor(Math.atan2(ry,rx)*115),gh=k=>hash(gr1+k+seed,az-k)-.5;
+const wx=(noise(dx/17+seed,dy/17)-.5)*13+(noise(dx/6,dy/6+seed)-.5)*5,wy=(noise(dx/17,dy/17+seed)-.5)*13+(noise(dx/6+seed,dy/6)-.5)*5,
+x=(dx+wx)/sz,y=(dy+wy)/sz,hx=dx+18,hy=dy-20,d=Math.hypot(hx,hy);let z,ux=0,uy=0;
+if(s.mode=='bigcore'){z=bigCore(x,y,dx+wx*.3,dy+wy*.3);if(s.k=='tor'&&hazard(s))z=Math.max(z,(56+14*pw+13*wreck)*Math.exp(-((d/(3+3*pw+3*wreck))**2)))}
+else if(sup){z=Math.max(echo(x,y,24,-17,54,26,47),echo(x,y,6,-9,28,18,57),echo(x,y,-4,-5,19,15,67));
+z-=echo(x,y,13,19,22,11,30);
+if(r>.15)z=Math.max(z,Math.min(1,r*1.5)*59*Math.exp(-((seg((dx+wx*.3)/sz,(dy+wy*.3)/sz,path)/thick)**2)));
+if(s.k=='tor'&&hazard(s))z=Math.max(z,(56+14*pw+13*wreck)*Math.exp(-((d/(3+3*pw+3*wreck))**2)))}
+else if(s.mode=='line'||s.mode=='bow'){const u=x*.89-y*.45,v=x*.45+y*.89,bow=s.mode=='bow',len=bow?44:70,
+q=bow?u-18+((v/42)**2)*30:u-8-6*Math.sin(v/19+seed),cell=bow?0:(noise(v/11+seed,seed)-.5)*22;
+z=Math.max((63+cell)*Math.exp(-((q/(bow?8:6.5))**2)-((v/len)**8)),(bow?43:40)*Math.exp(-(((q+24)/19)**2)-((v/len)**6)));
+if(bow)z=Math.max(z-30*Math.exp(-((u+16)**2+v*v)/170),echo(x,y,-9,-38,14,11,55),echo(x,y,-24,29,12,10,49))}
+else if(s.mode=='showers')z=Math.max(...bits.map(([a,e,w])=>echo(x,y,a*1.7,e*1.7,w*.6,w*.5,45)))
+else{const top=s.k=='rain'?(s.mode=='multi'?52:44):s.hail?70:61;z=Math.max(echo(x,y,0,0,s.hail?19:23,s.hail?16:18,top),echo(x,y,16,-10,38,22,top-18),...bits.map(([a,e,w])=>echo(x,y,a,e,w,w*.75,top-12)))}
+z=z*(.45+.55*gr)+(noise(dx/5+seed,dy/5)-.5)*13+(noise(dx/1.8,dy/1.8+seed)-.5)*7;if(z<15){if(!gap||!inside([(dx+wx*.3)/sz,(dy+wy*.3)/sz],gap))continue;z=20}
+if(d<15&&r){const v=14*r*(.6+.25*s.int)*Math.min(d/5,(15-d)/7);ux=-hy/(d||1)*v;uy=hx/(d||1)*v}
+const tg=s.k=='tor'&&hazard(s)?Math.min(1,.45+(age(s)-s.on)/10):0;
+if(tg&&d<6){const core=1.6+.3*s.int,v=(14+4*s.int+(hash(i,j+seed)-.5)*11)*tg*(d<core?d/core:Math.max(0,(6-d)/(6-core))**1.5);ux+=-hy/(d||1)*v;uy+=hx/(d||1)*v}
+const U=dx*.89-dy*.45,V=dx*.45+dy*.89,lin=s.mode=='line'||s.mode=='bow',w=gust(s)*(s.hail?.25:1)*Math.exp(lin?-((U-6)**2)/450-((V/(s.mode=='bow'?36:62))**4):-((dx-12)**2+dy**2)/700);ux+=w*11*(.6+.25*s.int);uy-=w*5*(.6+.25*s.int);let col;
+const n=noise(dx/2.5+seed,dy/2.5);
+if(view=='Reflectivity')col=(RGB.find(e=>e[0]>z+(noise(dx/7,dy/7+seed)-.5)*7+(noise(dx/.9+seed,dy/.9)-.5)*4)||RGB.at(-1))[1];
+else if(view=='Correlation'){const grain=noise(dx/1.3+seed,dy/1.3)-.5,patch=noise(dx/9,dy/9+seed)-.5;
+let cc=.99+patch*.04+grain*.03;
+if(z>52)cc-=Math.min(.12,(z-52)*.009)+Math.max(0,grain)*.08;
+if(z<28)cc-=(28-z)*.017+Math.abs(grain)*.22;
+if(tg){const R=(1+3*pw)*(.65+.35*tg)*(1+.9*wreck),q=(d+(noise(dx/2.2+seed,dy/2.2)-.5)*2.2)/R;
+if(q<1.35){const debris=.68-.38*pw-.22*wreck+.3*noise(dx/1.7,dy/1.7+seed)+gh(3)*.3;cc=Math.min(cc,debris+Math.max(0,q-.6)*.62)}}
+
+cc+=gh(7)*.016;cc+=(noise(dx/4.5+seed,dy/4.5)-.5)*.026+gh(11)*.018;if(z>50){const pocket=noise(dx/5,dy/5+seed*2);if(pocket>.62)cc-=(pocket-.62)*.22}col=(CCC.find(e=>cc<e[0])||CCC.at(-1))[1]}
+else{const m=view=='Velocity'?1:0,px=cx+dx*sk-SX,py=cy+dy*sk-SY,
+eddy=(noise(dx/11+seed,dy/11)-.5)*4+(noise(dx/3.5,dy/3.5+seed)-.5)*2+(noise(dx/1.2+seed,dy/1.2)-.5)*1.2,
+v=((ux+s.mv.vx*m*3)*px+(uy+s.mv.vy*m*3)*py)/(Math.hypot(px,py)||1)+eddy;const fv=v+(noise(dx/.8+seed,dy/.8)-.5)*1.2+gh(0)*1.1;col=(VELC.find(e=>fv<e[0])||VELC.at(-1))[1]}
+const o=(j*N+i)*4;im.data.set(col,o);im.data[o+3]=z<20?150:255}
+h.putImageData(im,0,0);out.push({c,sk,x:cx,y:cy})}
+t=now;setTimeout(next)};next()}
+const townsIn=p=>towns.filter(([,x,y])=>inside([x,y],p)).sort((a,b)=>a[3]-b[3]).map(a=>a[0]);
+const areaOf=p=>Math.abs(p.reduce((a,[x,y],i)=>{const[c,d]=p[(i+1)%p.length];return a+x*d-c*y},0)/2)/(K*K);
+// arrows use only past movement, so late turns can still surprise you
+function motion(){const now=t;for(const s of storms){if(!alive(s)||grow(s)<.4)continue;const b=pos(s);if(Math.hypot(b[0]-SX,b[1]-SY)>RANGE)continue;t=now-12;const a=pos(s);t=now;
+const dx=(b[0]-a[0])*5,dy=(b[1]-a[1])*5,l=Math.hypot(dx,dy);if(l<.3)continue;const x=b[0]+dx,y=b[1]+dy,h=Math.atan2(dy,dx),r=7/Z;
+g.beginPath();g.moveTo(...b);g.lineTo(x,y);g.moveTo(x-r*Math.cos(h-.5),y-r*Math.sin(h-.5));g.lineTo(x,y);g.lineTo(x-r*Math.cos(h+.5),y-r*Math.sin(h+.5));
+g.strokeStyle='#000c';g.lineWidth=4/Z;g.stroke();g.strokeStyle='#fff';g.lineWidth=1.6/Z;g.stroke()}}
+function readout(){if(!pts.length)return;const n=townsIn(pts),big=areaOf(pts)>18000;
+const a=pts.length<3?`${pts.length} point${pts.length>1?'s':''}: add at least 3`:big?'Large for a warning (size penalty)':'Good warning size';
+const c=pts.length<3?'':n.length?`Towns: ${n.slice(0,4).join(', ')}${n.length>4?` +${n.length-4} more`:''}`:'No listed towns inside';
+g.setTransform(2,0,0,2,0,0);g.fillStyle='#000c';g.fillRect(0,0,600,c?44*FS:26*FS);g.font=`600 ${14*FS}px Barlow`;g.fillStyle=big?'#ffd23b':'#fff';g.fillText(a,10,18*FS);g.fillStyle='#c5d3e6';g.fillText(c.slice(0,PHONE?55:85),10,36*FS)}
+const warnTag=w=>w.k=='tor'?['TOR','PDS TOR','TOR EMERGENCY'][w.tier-1]:['SVR','SVR CONSIDERABLE','SVR DESTRUCTIVE'][w.tier-1];
+const inkFor=c=>{const[r,gr,bl]=c.match(/\d+/g).map(Number);return r*.3+gr*.59+bl*.11>130?'#14000a':'#fff'};
+const clockLeft=w=>{const n=Math.max(0,Math.ceil((w.end-t)/speed));return`${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`};
+function drawWarn(w){const now=performance.now(),path=new Path2D();w.p.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
+g.save();g.lineJoin='round';g.fillStyle=g.strokeStyle=w.col;g.globalAlpha=.15;g.fill(path);
+if(w.k=='tor'){g.globalAlpha=.25+.25*Math.sin(now/(w.tier>2?110:220));g.lineWidth=(w.tier>2?14:10)/Z;g.stroke(path)}
+g.globalAlpha=1;g.strokeStyle='#000';g.lineWidth=6.5/Z;g.stroke(path);g.strokeStyle=w.col;g.lineWidth=3.5/Z;g.stroke(path);
+if(w.tier>1){g.strokeStyle=w.tier>2&&now%600<300?'#000':'#fff';g.lineWidth=1.2/Z;g.setLineDash(w.tier>2?[]:[7/Z,6/Z]);g.stroke(path);g.setLineDash([])}
+const top=w.p.reduce((m,q)=>q[1]<m[1]?q:m),text=`${warnTag(w)}  ${clockLeft(w)}`;g.font=`700 ${12*FS/Z}px Barlow`;
+const wide=g.measureText(text).width+10/Z,high=17*FS/Z,x=top[0]-wide/2,y=top[1]-high-4/Z;g.fillStyle=w.col;g.fillRect(x,y,wide,high);g.strokeStyle='#000';g.lineWidth=1.5/Z;g.strokeRect(x,y,wide,high);g.fillStyle=inkFor(w.col);g.fillText(text,x+5/Z,y+high-5*FS/Z);g.restore()}
+// what the warning says
+function statement(w){const i=w.tier-1,towns_=townsIn(w.p),tor=w.k=='tor';return[
+['Hazard',tor?'Tornado':['60 mph wind, quarter size hail','70 mph wind, golf ball hail','80 mph wind, baseball size hail'][i]],
+['Source',w.obs?'Tornado observed':tor?'Radar indicated rotation':'Radar indicated'],
+['Impact',(tor?['Flying debris. Roof, window and tree damage.','Particularly dangerous situation. Homes may be badly damaged.','Catastrophic damage possible. Take shelter now.']:['Damage to trees, roofs and siding.','Significant damage to vehicles, roofs and trees.','Life-threatening. Severe damage to buildings likely.'])[i]],
+['Towns',towns_.length?towns_.slice(0,6).join(', ')+(towns_.length>6?` +${towns_.length-6} more`:''):'No listed towns']]}
+function announce(w){let e=$('wbanner');if(!e){e=document.createElement('div');e.id='wbanner';e.setAttribute('role','status');document.body.append(e)}
+const[hazard_,,impact,places]=statement(w);e.style.background=w.col;e.style.color=inkFor(w.col);
+const head=document.createElement('strong'),body=document.createElement('span');head.textContent=w.name.toUpperCase();body.textContent=`${w.k=='sev'?hazard_[1]+'. ':impact[1]+' '}Towns: ${places[1]}.`;
+e.replaceChildren(head,body);e.hidden=false;clearTimeout(announce.timer);announce.timer=setTimeout(()=>e.hidden=true,4500)}
+function paint(){g.setTransform(2*Z,0,0,2*Z,-2*OX*Z,-2*OY*Z);g.imageSmoothingEnabled=false;g.fillStyle='#08101d';g.fillRect(0,0,600,600);land();g.fillStyle='#5aa0ff0d';g.beginPath();g.arc(SX,SY,RANGE,0,7);g.fill();
+const fi=looping?Math.floor(performance.now()/800)%frames.length:frames.length-1;const put=(i,al)=>{g.globalAlpha=al;for(const q of frames[i]||[])g.drawImage(q.c,q.x-96*q.sk,q.y-96*q.sk,192*q.sk,192*q.sk);g.globalAlpha=1};
+if(frames.at(-1)!==paint.seen){paint.seen=frames.at(-1);paint.at=performance.now()}
+const mix=looping?1:Math.min(1,(performance.now()-paint.at)/600);if(mix<1&&fi>0)put(fi-1,1-mix*mix);put(fi,fi>0?mix:1);
+const an=scan/15*2*Math.PI-Math.PI/2;
+if(window.sweep!==false){if(g.createConicGradient){const fan=g.createConicGradient(an-1.3,SX,SY),end=1.3/(2*Math.PI);fan.addColorStop(0,'#7dffb000');fan.addColorStop(end,'#7dffb033');fan.addColorStop(end+.001,'#7dffb000');fan.addColorStop(1,'#7dffb000');g.fillStyle=fan;g.beginPath();g.moveTo(SX,SY);g.arc(SX,SY,RANGE,an-1.3,an);g.fill()}
+g.strokeStyle='#b8ffd8';g.lineWidth=1.4/Z;g.beginPath();g.moveTo(SX,SY);g.lineTo(SX+RANGE*Math.cos(an),SY+RANGE*Math.sin(an));g.stroke()}
+geography();g.strokeStyle='#7dffb026';g.lineWidth=7/Z;g.beginPath();g.arc(SX,SY,RANGE,0,7);g.stroke();g.strokeStyle='#7dffb0b0';g.lineWidth=1.4/Z;g.stroke();
+if(window.rings!==false){g.lineWidth=.8/Z;g.strokeStyle='#cfe4ff30';g.fillStyle='#cfe4ffa0';g.font=`600 ${10*FS/Z}px Barlow`;for(const mi of[50,100]){g.setLineDash([4/Z,5/Z]);g.beginPath();g.arc(SX,SY,mi/5.5,0,7);g.stroke();g.setLineDash([]);if(Z>=5)g.fillText(mi+' mi',SX+3/Z,SY-mi/5.5-3/Z)}}
+if(view=='Velocity'||view=='Storm-relative'){g.strokeStyle='#ffffff24';g.lineWidth=1/Z;for(let r=5;r<RANGE;r+=5){g.beginPath();g.arc(SX,SY,r,0,7);g.stroke()}for(let a=0;a<6.28;a+=Math.PI/6){g.beginPath();g.moveTo(SX,SY);g.lineTo(SX+RANGE*Math.cos(a),SY+RANGE*Math.sin(a));g.stroke()}}
+if(Z>=2){g.font=`600 ${10*FS/Z}px Barlow`;for(const n of SITES){if(n===site)continue;g.fillStyle='#000';g.beginPath();g.arc(n.x,n.y,4.5/Z,0,7);g.fill();g.fillStyle='#7dffb0';g.beginPath();g.arc(n.x,n.y,3/Z,0,7);g.fill();g.fillText(n.id,n.x+6/Z,n.y-4/Z)}}
+const d=4/Z;g.fillStyle='#7dffb040';g.beginPath();g.arc(SX,SY,9/Z,0,7);g.fill();g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=1.5/Z;g.beginPath();g.arc(SX,SY,4/Z,0,7);g.fill();g.stroke();if(site){g.font=`700 ${12*FS/Z}px Barlow`;g.fillText(site.id,SX+6/Z,SY-6/Z)}g.font=`600 ${12*FS/Z}px Barlow`;const used=[];
+for(const[n,x,y,tier]of towns){if(tier==1&&Z<1.5||tier==2&&Z<2.5||tier==3&&Z<3.5)continue;g.fillRect(x-d/2,y-d/2,d,d);const sx=(x-OX)*Z+4,sy=(y-OY)*Z+4,w=n.length*6.5*FS;if(used.some(([a,c,e])=>sx<a+e&&sx+w>a&&Math.abs(sy-c)<13*FS))continue;used.push([sx,sy,w]);g.strokeStyle='#000c';g.lineWidth=3/Z;g.strokeText(n,x+d,y+d);g.fillStyle='#fff';g.fillText(n,x+d,y+d)}
+const shape=(p,c,close)=>{g.strokeStyle=c;g.lineWidth=3/Z;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));close&&g.closePath();if(close){g.save();g.globalAlpha=.13;g.fillStyle=c;g.fill();g.restore()}g.stroke();g.fillStyle=c;p.forEach(([x,y])=>g.fillRect(x-d,y-d,2*d,2*d))};
+g.setLineDash([10/Z,7/Z]);watches.filter(w=>t<w.end).forEach(w=>shape(w.p,w.col,true));g.setLineDash([]);
+warns.filter(w=>t<w.end).forEach(drawWarn);if(window.arrows!==false)motion();if(pts.length)shape(pts,'#fff',pts.length>2);const dp=window.devPath;if(dp?.length){g.strokeStyle=g.fillStyle='#7dffb0';g.lineWidth=3/Z;g.beginPath();curve(dp).forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();dp.forEach(([x,y])=>g.fillRect(x-4/Z,y-4/Z,8/Z,8/Z))}
+g.setTransform(2,0,0,2,0,0);if(mapNote){g.fillStyle='#ffd23b';g.font='600 12px Barlow';mapNote.split(' | ').forEach((m,i)=>g.fillText(m.slice(0,95),8,18+i*16))}g.fillStyle='#000a';g.fillRect(0,570,600,30);g.fillStyle='#fff';g.font='600 14px Barlow';g.fillText((site?site.id+' ':'')+view+(looping?`, loop ${fi+1} of ${frames.length}`:''),10,590);
+(view=='Reflectivity'?DBZ.map(e=>'#'+e[1]):view=='Correlation'?CC.map(e=>'#'+e[1]):['#38f0d8','#18d42a','#0b6418','#6e6e74','#680c10','#d81a20','#ffe860']).forEach((c,i,all)=>{const w=Math.min(24,300/all.length);g.fillStyle=c;g.fillRect(590-w*(all.length-i),578,w+.5,14)});
+if(view=='Velocity'||view=='Storm-relative'){g.setTransform(2,0,0,2,0,0);g.fillStyle='#000';g.fillRect(0,532,600,68);
+for(let i=0;i<360;i++){const v=-35+i*70/360;g.fillStyle=`rgb(${(VELC.find(e=>v<e[0])||VELC.at(-1))[1].join()})`;g.fillRect(120+i,546,1.5,16)}
+g.fillStyle='#fff';g.font='600 13px Barlow';g.textAlign='center';for(const v of[-150,-100,-50,0,50,100,150])g.fillText(Math.abs(v),300+v*360/350,578);
+g.fillText('TOWARD radar',160,594);g.fillText('mph',300,594);g.fillText('AWAY from radar',440,594);g.textAlign='left';g.fillText((site?site.id+' ':'')+view,10,558);
+if(window.marks!==false){g.lineWidth=2;for(const s of storms){if(!alive(s))continue;const r=spin(s);if(r<=.5||Math.hypot(pos(s)[0]-SX,pos(s)[1]-SY)>RANGE)continue;const tg=s.k=='tor'&&hazard(s),[wx,wy]=pos(s),x=(wx-OX)*Z,y=(wy-OY)*Z;if(x<0||x>600||y<0||y>520)continue;
+const mph=Math.round(tg?10*(14+4*s.int):140*r*(.6+.25*s.int));g.strokeStyle=tg?'#fff':'#ffd23b';g.beginPath();g.arc(x,y,14,0,7);g.stroke();g.fillStyle=g.strokeStyle;g.fillText(`${mph} mph shear`,x+18,y-10)}}}
+if(today.core&&(window.picking||Date.now()<window.showCore)){const[x,y]=today.core;g.setTransform(2*Z,0,0,2*Z,-2*OX*Z,-2*OY*Z);g.strokeStyle='#ffd23b';g.lineWidth=2/Z;blob(g,1);g.stroke();g.beginPath();g.arc(x,y,9/Z,0,7);g.moveTo(x-16/Z,y);g.lineTo(x+16/Z,y);g.moveTo(x,y-16/Z);g.lineTo(x,y+16/Z);g.stroke()}
+if(window.picking){g.setTransform(2,0,0,2,0,0);g.fillStyle='#000c';g.fillRect(0,0,600,30*FS);g.fillStyle='#ffd23b';g.font=`600 ${14*FS}px Barlow`;g.fillText('Tap where the outlook center should be',10,20*FS)}
+readout();const left=Math.max(0,Math.ceil(((window.histEnd||3600*speed)-t)/speed));$('clock').textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(window.histClock){const m=Math.floor(window.clk0+Math.min(t,3600)*window.clkLen/3600),h=Math.floor(m/60)%24;$('clock').textContent=`${h%12||12}:${String(m%60).padStart(2,'0')} ${h<12?'AM':'PM'}`}$('stat').textContent=`Day ${today.n}. Score ${Math.round(score)}. ${warns.filter(w=>t<w.end).length} active warnings, ${watches.filter(w=>t<w.end).length} watches.`}
+function inside([x,y],p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,d]=p[i],[e,f]=p[j];if(d>y!=f>y&&x<(e-a)*(y-d)/(f-d)+a)c=!c}return c}
+let watches=[],editing=null;
+function issue(k,level,tier,name,obs,col){if(!run)return say('Start a shift first.');if(pts.length<3)return say('Draw at least 3 points on the map first.');
+let area=0;pts.forEach(([x,y],i)=>{const[c,d]=pts[(i+1)%pts.length];area+=x*d-c*y});area=Math.abs(area/2)/(K*K);
+if(editing){const w=editing;
+if(!warns.includes(w)&&!watches.includes(w)||w.done){editing=null;pts=[];return say('That alert has already ended.')}
+if(k!=w.k||(level=='watch')!=watches.includes(w))return say('Pick a button of the same kind: watch or warning, severe or tornado. To switch kinds, cancel it and issue a new one.');
+if(level=='watch'&&(area<60000||area>2000000))return say('A watch has to cover a large region, but not too large.');
+if(obs&&!w.obs)w.seenNow=storms.some(s=>s.k=='tor'&&hazard(s)&&inside(pos(s),pts));
+Object.assign(w,{p:pts,area,tier,name,col,obs});pts=[];editing=null;beep(520,2);return say(`Updated: ${name}.`)}
+if(level=='watch'){if(area<60000)return say('A watch covers a large region. Zoom out and draw a bigger area.');if(area>2000000)return say('That watch area is too large. Draw a smaller region.');
+watches.push({col,k,tier,name,p:pts,end:t+600,hit:false,max:0});pts=[];beep(440,2);return say(`${name} issued.`)}
+const ev=storms.some(s=>alive(s)&&inside(pos(s),pts)&&(k=='tor'?spin(s)>.5:gust(s)>.4||spin(s)>.5));
+const covered=townsIn(pts).slice(0,4);warns.push({col,k,obs,name,seenNow:storms.some(s=>s.k=='tor'&&hazard(s)&&inside(pos(s),pts)),p:pts,end:t+150,hit:false,ev,area,tier,int:0});pts=[];announce(warns.at(-1));beep(k=='tor'?880:620,3);say(`${name}${k=='sev'&&tier>1?' severe warning':''} issued.${covered.length?` Includes ${covered.join(', ')}.`:''}`)}
+let tracks=[];
+// smooth curve that passes through every tapped point
+const curve=k=>k.length<2?k:k.slice(1).flatMap((c,i)=>{const b=k[i],a=k[i-1]||b,d=k[i+2]||c;return Array.from({length:16},(_,j)=>{const u=(j+1)/16;return[0,1].map(x=>.5*(2*b[x]+(c[x]-a[x])*u+(2*a[x]-5*b[x]+4*c[x]-d[x])*u*u+(3*b[x]-a[x]-3*c[x]+d[x])*u*u*u))})}).reduce((o,q)=>(o.push(q),o),[k[0]]);
+const tsrc=document.createElement('canvas');tsrc.width=2160;tsrc.height=1440;
+// drag to move; wheel, pinch or buttons to zoom a picture of src
+function zoomable(el,get){let z=1,x=0,y=0;const c=el.getContext('2d'),f=new Map();
+const draw=reset=>{if(reset)z=1,x=0,y=0;const src=get();x=Math.max(0,Math.min(x,1-1/z));y=Math.max(0,Math.min(y,1-1/z));c.clearRect(0,0,el.width,el.height);c.drawImage(src,x*src.width,y*src.height,src.width/z,src.height/z,0,0,el.width,el.height)};
+const zoomAt=(k,u=.5,v=.5)=>{const n=Math.max(1,Math.min(8,z*k));x+=u/z-u/n;y+=v/z-v/n;z=n;draw()};
+const at=e=>{const r=el.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+el.style.cursor='grab';el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);f.set(e.pointerId,at(e))};
+el.onpointermove=e=>{const o=f.get(e.pointerId);if(!o)return;const n=at(e),q=[...f].find(([id])=>id!=e.pointerId);if(q){const[a,b]=q[1],was=Math.hypot(o[0]-a,o[1]-b);if(was>.01)zoomAt(Math.hypot(n[0]-a,n[1]-b)/was,(n[0]+a)/2,(n[1]+b)/2)}else{x-=(n[0]-o[0])/z;y-=(n[1]-o[1])/z;draw()}f.set(e.pointerId,n)};
+el.onpointerup=el.onpointercancel=e=>f.delete(e.pointerId);
+el.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.2:1/1.2,...at(e))},{passive:false});
+const row=document.createElement('div');row.className='row';for(const[t,fn]of[['Zoom in',()=>zoomAt(1.5)],['Zoom out',()=>zoomAt(1/1.5)],['Reset',()=>zoomAt(1/99)]]){const b=document.createElement('button');b.textContent=t;b.onclick=fn;row.append(b)}el.after(row);draw.row=row;return draw}
+const showTrk=zoomable($('trk'),()=>tsrc),showOl=zoomable($('ol2'),()=>$('ol'));
+const nearTown=([x,y])=>towns.reduce((a,c)=>Math.hypot(c[1]-x,c[2]-y)<Math.hypot(a[1]-x,a[2]-y)?c:a)[0];
+const EF=['#4fd8ff','#3ddc54','#ffe23b','#ff9a1f','#ff2f2f','#e040fb'],WIND=[85,110,135,165,200,210];
+let focus=null;
+function drawTracks(){const done=tracks.filter(k=>k.done);if(!done.includes(focus))focus=null;const c=tsrc.getContext('2d'),W=2160,H=1440,all=(focus?[focus]:done).flatMap(k=>k.p),xs=all.map(q=>q[0]),ys=all.map(q=>q[1]),
+span=all.length?Math.max(focus?3.5:8,(Math.max(...xs)-Math.min(...xs))*1.3,(Math.max(...ys)-Math.min(...ys))*1.95):60,
+mx=all.length?(Math.max(...xs)+Math.min(...xs))/2:RX,my=all.length?(Math.max(...ys)+Math.min(...ys))/2:RY,S=W/span,X=x=>W/2+(x-mx)*S,Y=y=>H/2+(y-my)*S;
+c.setTransform(1,0,0,1,0,0);c.fillStyle='#08111e';c.fillRect(0,0,W,H);
+c.setTransform(S,0,0,S,W/2-mx*S,H/2-my*S);c.strokeStyle='#ffffff26';c.lineWidth=2/S;if(COUNTIES)c.stroke(COUNTIES);c.strokeStyle='#ffffffb0';c.lineWidth=5/S;if(STATES)c.stroke(STATES);
+c.setTransform(1,0,0,1,0,0);c.lineCap=c.lineJoin='round';
+const line=(a,b,w,col)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(X(a[0]),Y(a[1]));c.lineTo(X(b[0]),Y(b[1]));c.stroke()},
+text=(v,x,y,size=38,col='#fff')=>{c.font=`700 ${size}px Barlow,sans-serif`;c.lineWidth=8;c.strokeStyle='#000c';c.strokeText(v,x,y);c.fillStyle=col;c.fillText(v,x,y)};
+const named=[];for(const[n,x,y]of towns){const px=X(x),py=Y(y);if(px<0||px>W-150||py<40||py>H-20||named.some(([a,b])=>Math.abs(a-px)<230&&Math.abs(b-py)<44))continue;named.push([px,py]);c.fillStyle='#c3d2e6';c.fillRect(px-5,py-5,10,10);text(n,px+14,py+12,34,'#c3d2e6')}
+c.strokeStyle='#ffffff0d';c.lineWidth=2;for(let g=0;g<=W;g+=180){c.beginPath();c.moveTo(g,0);c.lineTo(g,H);c.stroke();c.beginPath();c.moveTo(0,g);c.lineTo(W,g);c.stroke()}
+const rows=done.map((k,i)=>{const peak=k.peak,len=[0];for(let j=1;j<k.p.length;j++)len.push(len[j-1]+Math.hypot(k.p[j][0]-k.p[j-1][0],k.p[j][1]-k.p[j-1][1]));
+const total=len.at(-1)||.01,ef=j=>Math.round(peak*Math.sin(Math.PI*(.12+.76*(len[j]/total)**k.sk))),wide=e=>16+e*13;
+const fp=[],fe=[];for(let j=1;j<k.p.length;j++)for(let u=0;u<8;u++){const f=u/8,q=k.p[j-1],r=k.p[j],frac=(len[j-1]+(len[j]-len[j-1])*f)/total;fp.push([X(q[0]+(r[0]-q[0])*f),Y(q[1]+(r[1]-q[1])*f)]);fe.push(peak*Math.sin(Math.PI*(.12+.76*frac**k.sk)))}
+const half=(j,e)=>Math.max(3,(11+e*9)*k.w*Math.min(1,.25+Math.min(j,fp.length-1-j)/14)*(.85+.3*hash(i*31+j,7))),
+nrm=j=>{const a=fp[Math.max(0,j-3)],b=fp[Math.min(fp.length-1,j+3)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[-dy/l,dx/l]};
+// one polygon per EF level, widest and weakest first
+for(let lvl=0;lvl<=Math.round(peak);lvl++){let run=[];const flush=()=>{if(run.length>1){c.beginPath();for(const side of[1,-1])for(const j of side>0?run:[...run].reverse()){const[nx,ny]=nrm(j),w=half(j,fe[j])*(1-.72*lvl/(Math.round(peak)+.4))*side;c.lineTo(fp[j][0]+nx*w,fp[j][1]+ny*w)}c.closePath();c.fillStyle=EF[lvl]+(lvl?'e6':'99');c.fill();c.lineWidth=lvl?2:5;c.strokeStyle=lvl?'#0008':'#fff';c.stroke()}run=[]};
+fp.forEach((_,j)=>Math.round(fe[j])>=lvl?run.push(j):flush());flush()}
+for(let j=4;j<fp.length-3;j+=5){const[nx,ny]=nrm(j),o=(hash(j,i+3)-.5)*1.7,w=half(j,fe[j])*o,e=Math.max(0,Math.round(fe[j]-Math.abs(o)*2));c.beginPath();c.arc(fp[j][0]+nx*w,fp[j][1]+ny*w,7,0,7);c.fillStyle=EF[e];c.fill();c.lineWidth=3;c.strokeStyle='#000';c.stroke()}
+c.setLineDash([14,12]);for(let j=1;j<fp.length;j++){c.strokeStyle='#fff';c.lineWidth=3;if(j%4<2){c.beginPath();c.moveTo(...fp[j-1]);c.lineTo(...fp[j]);c.stroke()}}c.setLineDash([]);
+const[a0,a1]=[k.p[0],k.p.at(-1)];for(const[q,col]of[[a0,'#fff'],[a1,'#000']]){c.beginPath();c.arc(X(q[0]),Y(q[1]),17,0,7);c.fillStyle=col;c.fill();c.lineWidth=6;c.strokeStyle='#fff';c.stroke()}
+const max=Math.max(...k.p.map((_,j)=>ef(j)));text(`#${i+1} EF${max}`,X(a0[0])+26,Y(a0[1])+56,46,EF[max]);
+return{k,max,miles:total*5.5,title:`Tornado #${i+1}`,body:`Winds near ${WIND[max]} mph. Path ${(total*5.5).toFixed(1)} miles, up to ${[150,400,700,1100,1600,2600][max]} yards wide. ${nearTown(a0)==nearTown(a1)?`Stayed near ${nearTown(a0)}`:`${nearTown(a0)} to ${nearTown(a1)}`}. Touched down with ${k.at} on the clock.`}});
+EF.forEach((col,e)=>{c.fillStyle=col;c.fillRect(30+e*130,H-70,120,40);text('EF'+e,62+e*130,H-37,32)});
+const miles=Math.max(1,Math.round(span*5.5/6)),bar=miles/5.5*S;c.fillStyle='#fff';c.fillRect(W-bar-40,H-50,bar,10);text(miles+' mi',W-bar-40,H-70,34);
+text(rows.length?`${rows.length} surveyed  •  strongest EF${Math.max(...rows.map(r=>r.max))}  •  ${rows.reduce((n,r)=>n+r.miles,0).toFixed(1)} path miles`:'No surveyed tornadoes yet',36,64,46);
+const card=(r)=>{const e=document.createElement('button'),badge=document.createElement('strong'),body=document.createElement('span');e.style.cssText=`display:flex;gap:10px;text-align:left;width:100%;margin:0 0 6px;font-weight:400;border-left:6px solid ${EF[r.max]}`;e.setAttribute('aria-pressed',focus===r.k);badge.textContent='EF'+r.max;badge.style.cssText=`font:700 26px 'Barlow Condensed',sans-serif;color:${EF[r.max]}`;body.textContent=`${r.title}. ${r.body}`;e.append(badge,body);e.onclick=()=>{focus=focus===r.k?null:r.k;showTrk(true);drawTracks()};return e};
+$('trklist').replaceChildren(...(rows.length?rows.map(card):[document.createTextNode('Tracks appear here after each tornado lifts.')]));const five=$('ef5list');if(five){const l=rows.filter(r=>r.max==5);five.textContent=l.length?l.map(r=>`${r.title}. ${r.body}`).join(' '):'No EF5 tornadoes this shift.'}showTrk()}
+function step(dt){t+=dt;
+for(const k of tracks)if(!k.done&&(!storms.includes(k.s)||!hazard(k.s))){k.done=true;drawTracks()}
+// after a tornado lifts, the supercell may reorganize and produce another (at most two more)
+for(const s of storms){if(s.k!='tor'||s.aim||s.spent||age(s)<=s.off)continue;
+if((s.cycle||0)>=2||Math.random()>=.45){s.spent=true;continue}
+s.mon??=s.on;s.mD??=s.off-s.on;s.cycle=(s.cycle||0)+1;s.on=age(s)+rnd(9,16);s.off=s.on+rnd(5,18);s.trk=null;s.rep=false}
+for(const s of storms){if(s.k!='tor'||!hazard(s))continue;const p=pos(s);if(!s.trk){s.trk={s,peak:s.pk??((s.ef5??(s.int==3&&Math.random()<.25))?5:[1,3,4][s.int-1]),int:s.int,w:rnd(.6,1.5),sk:rnd(.55,1.8),p:[p],at:$('clock').textContent};tracks.push(s.trk)}else{const q=s.trk.p.at(-1);if(Math.hypot(p[0]-q[0],p[1]-q[1])>.08){s.trk.p.push(p)}}}
+for(const s of storms){if(!hazard(s))continue;s.seen+=dt;const p=pos(s),k=s.k;
+const m=warns.filter(w=>t<w.end&&inside(p,w.p)&&(w.k==k||(k=='sev'&&w.k=='tor')));
+m.forEach(w=>{if(w.k==k){w.hit=true;w.int=Math.max(w.int,s.int)}});if(m.length){s.cov+=dt;if(s.lead===null)s.lead=age(s)-s.on<1?Math.max(0,t-Math.min(...m.map(w=>w.end-150))):0}
+if(!s.rep&&age(s)>s.on+6){s.rep=true;beep(330,2);const near=towns.reduce((a,c)=>Math.hypot(c[1]-p[0],c[2]-p[1])<Math.hypot(a[1]-p[0],a[2]-p[1])?c:a);say(`Spotter report near ${near[0]}: ${k=='tor'?'tornado on the ground':s.hail?'hail up to golf ball size':'damaging wind, trees down'}.`)}}
+for(const s of storms){if(!hazard(s))continue;const p=pos(s);for(const w of watches)if(!w.done&&inside(p,w.p)&&(w.k==s.k||w.k=='sev'&&s.k=='tor')){w.hit=true;w.max=Math.max(w.max,s.int)}}
+for(const w of watches)if(t>=w.end&&!w.done)gradeWatch(w);
+for(const w of warns)if(t>=w.end&&!w.done)grade(w);
+if(t>=(window.histEnd||3600*speed))finish()}
+function gradeWatch(w){w.done=true;const strong=w.max>1,d=!w.hit?(w.tier>1?-30:-20):w.tier>1?(strong?35:-10):(strong?10:20);score+=d;say(`${w.name} expired: ${w.hit?'verified':'false alarm'}${w.hit&&w.tier>1&&!strong?', but nothing significant enough for PDS':''} (${d>0?'+':''}${d}).`)}
+function grade(w){w.done=true;const big=Math.min(30,Math.max(0,(w.area-18000)/600));
+const tp=w.hit?(w.tier==w.int?20:-10*Math.abs(w.tier-w.int)):0,d=(w.hit?40:-40)+(w.ev?20:0)-big+tp+(w.obs?(w.seenNow?15:-15):0);score+=d;say(`Warning ended: ${w.hit?'verified':'false alarm'}${w.ev?', supported by radar':', weak evidence'}${big?', too large':''}${w.obs?(w.seenNow?', observation confirmed':', no tornado was on the ground when issued'):''}${w.hit?(tp>0?', right level':w.tier>w.int?', level too high':', level too low'):''} (${d>0?'+':''}${Math.round(d)}).`)}
+function finish(){run=false;tracks.forEach(k=>k.done=true);drawTracks();warns.filter(w=>!w.done).forEach(grade);watches.filter(w=>!w.done).forEach(gradeWatch);const h=storms.filter(s=>s.seen);let miss=0,lead=0;
+for(const s of h){score+=100*s.cov/s.seen+Math.min(50,(s.lead||0)*3);lead+=s.lead||0;if(!s.cov)miss++}
+const hits=warns.filter(w=>w.hit).length;say(`Shift over. Score ${Math.round(score)}. Hazard storms: ${h.length}, missed: ${miss}. Warnings verified: ${hits} of ${warns.length}. Average lead time: ${h.length?Math.round(lead/h.length):0}s.`);
+const per=h.length?score/h.length:0,rank=per>150?'Lead forecaster':per>100?'Senior forecaster':per>50?'Forecaster':'Trainee';let best=0;const key='wd-best'+$('day').value+speed;try{best=+localStorage.getItem(key)||0;localStorage.setItem(key,Math.max(best,Math.round(score)))}catch(e){}say(`Rank: ${rank}. ${score>best?'New best for this level.':'Best for this level: '+best+'.'}`);beep(700,4);say('The next day’s outlook opens in 15 seconds.');setTimeout(()=>{if(!run){newDay();$('resume').hidden=true;menu.hidden=false}},15000)}
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*600/r.width,(e.clientY-r.top)*600/r.height]},fingers=new Map();let moved=false;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!fingers.size)moved=false;fingers.set(e.pointerId,at(e));if(fingers.size>1)moved=true};
+cv.onpointermove=e=>{const o=fingers.get(e.pointerId);if(!o)return;const n=at(e);if(!moved&&Math.hypot(n[0]-o[0],n[1]-o[1])<8)return;moved=true;
+const other=[...fingers].find(([id])=>id!=e.pointerId);if(other){const q=other[1],was=Math.hypot(o[0]-q[0],o[1]-q[1]);if(was>5)zoom(Math.hypot(n[0]-q[0],n[1]-q[1])/was,(n[0]+q[0])/2,(n[1]+q[1])/2)}else pan(OX-(n[0]-o[0])/Z,OY-(n[1]-o[1])/Z);fingers.set(e.pointerId,n)};
+cv.onpointerup=e=>{if(fingers.delete(e.pointerId)&&!moved&&(window.devSpawn||pts.length<30)){const[x,y]=at(e),hit=!window.devSpawn&&!pts.length&&Z>=2&&SITES.find(n=>Math.hypot((n.x-OX)*Z-x,(n.y-OY)*Z-y)<(PHONE?18:9));if(hit)return setRadar(hit);window.devSpawn?devSpawn(OX+x/Z,OY+y/Z):pts.push([OX+x/Z,OY+y/Z])}};
+cv.onpointercancel=e=>fingers.delete(e.pointerId);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.15:1/1.15,...at(e))},{passive:false});
+$('zin').onclick=()=>zoom(1.5);$('zout').onclick=()=>zoom(1/1.5);$('zall').onclick=()=>zoom(1/100);
+$('start').onclick=()=>reset(1);$('practice').onclick=()=>reset(.5);
+$('pause').onclick=()=>{if(t<3600*speed&&storms.length){run=!run;$('pause').textContent=run?'Pause':'Resume'}};
+document.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{const[k,l,v]=e.dataset.a.split(',');issue(k,l,+v,e.textContent+(e.dataset.o?` (${e.dataset.o})`:''),e.dataset.o=='observed',e.style.background)});$('undo').onclick=()=>pts=pts.slice(0,-1);$('clear').onclick=()=>pts=[];
+for(const n in KEYS){const e=document.createElement('button');e.textContent=n;e.onclick=()=>{view=n;frames=[];$('key').textContent=KEYS[n];[...$('views').children].forEach(c=>c.setAttribute('aria-pressed',c==e));render()};$('views').append(e)}
+$('views').firstChild.click();
+{const row=document.createElement('div'),sel=document.createElement('select'),near=document.createElement('button');row.className='row';sel.id='site';sel.setAttribute('aria-label','Radar station');sel.style.cssText='width:auto;max-width:230px;margin:0;padding:6px';
+for(const n of[...SITES].sort((a,b)=>a.id.localeCompare(b.id)))sel.add(new Option(`${n.id} near ${nearTown([n.x,n.y])}`,n.id));
+sel.onchange=()=>{const n=SITES.find(q=>q.id==sel.value);setRadar(n);Z=Math.max(Z,6);pan(n.x-300/Z,n.y-300/Z)};
+near.textContent='Closest radar';near.title='Use the radar nearest the middle of the map';near.onclick=()=>setRadar(nearSite(OX+300/Z,OY+300/Z));
+row.append(sel,near);$('bar').append(row)}
+$('day').onchange=()=>$('brief').textContent=DAYS[$('day').value][0]+' Stronger signatures call for a higher warning level.';$('day').onchange();
+{const b=document.createElement('button');b.textContent='Rotation markers';b.setAttribute('aria-pressed',true);b.onclick=()=>{window.marks=window.marks===false;b.setAttribute('aria-pressed',window.marks)};$('loopb').after(b)}
+for(const[id,fn]of[['loopb',()=>looping=!looping],['mute',()=>muted=!muted]])$(id).onclick=e=>e.target.setAttribute('aria-pressed',fn());
+let ff=1;
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(run){step(dt*speed*ff);scan+=dt*ff;if(scan>=15){scan=0;scanT=t;render()}}paint();requestAnimationFrame(loop)}
+const menu=document.createElement('div');menu.id='menu';
+menu.innerHTML='<div><h1>Radar Alert</h1><p>Watch the radar. Warn the towns in time.</p><button id="resume" hidden>Resume shift</button><button id="mstart">Start shift</button><button id="mpractice">Start practice (slow)</button><h2>Outlook for the day</h2><div id="pick"></div><div class="row" id="risks"></div><p id="odds"></p><canvas id="ol" width="2160" height="1440" style="touch-action:auto" aria-label="Outlook risk map"></canvas><h2 id="mth">Last shift’s tornado tracks</h2><canvas id="mtrk" width="1440" height="960" style="cursor:default" aria-label="Last shift tornado tracks"></canvas><div id="mtl"></div></div>';
+document.body.append(menu);$('pick').append($('day').parentNode,$('brief'));
+let risk='Categorical';
+const CAT={TSTM:'#c1e9c1','1 Marginal':'#66a366','2 Slight':'#ffe066','3 Enhanced':'#ffa366','4 Moderate':'#e06666','5 High':'#ee99ee'};
+const PC={Tornado:{2:'#008b00',5:'#8b4726',10:'#ffc800',15:'#ff0000',30:'#ff00ff',45:'#912cee',60:'#104e8b'},Wind:{5:'#8b4726',15:'#ffc800',30:'#ff0000',45:'#ff00ff',60:'#912cee',75:'#104e8b',90:'#00bfff'},Hail:{5:'#8b4726',15:'#ffc800',30:'#ff0000',45:'#ff00ff',60:'#912cee'}};
+const PEAK={Tornado:[2,5,10,15,60],Wind:[5,15,30,45,90],Hail:[5,15,30,45,60]},CIG={Tornado:[0,0,1,2,3],Wind:[0,0,1,2,3],Hail:[0,0,1,1,2]};
+function blob(c,f){if(today.poly){const q=today.poly.map(([a,o])=>ll(o,a)),[mx,my]=ll(...(today.mid||[-89.2,36.5]));c.beginPath();q.forEach(([x,y],i)=>c[i?'lineTo':'moveTo'](mx+f*(x-mx),my+f*(y-my)));c.closePath();return}const{k,ang,sx,sy}=today,co=Math.cos(ang),si=Math.sin(ang),at=(u,v)=>[RX+16+u*co+v*si,RY+1-u*si+v*co],[px,py]=at(-20*sx,-2),[mx,my]=today.core?[today.core[0]-px,today.core[1]-py]:[0,0];c.beginPath();for(let a=0;a<6.3;a+=.05){const w=1+.12*Math.sin(3*a+k)+.07*Math.sin(5*a+2*k),[x,y]=at(Math.cos(a)*110*sx*w,Math.sin(a)*72*sy*w);c.lineTo(mx+px+f*(x-px),my+py+f*(y-py))}c.closePath()}
+function outlook(){const lv=+$('day').value,c=$('ol').getContext('2d'),sc=1.2;c.setTransform(3,0,0,3,0,0);c.fillStyle='#fff';c.fillRect(0,0,720,480);c.setTransform(3*sc,0,0,3*sc,3*(360-300*sc),3*(250-303*sc));
+let bands;if(risk=='Categorical')bands=Object.entries(CAT).slice(0,lv+2);else bands=Object.entries(PC[risk]).filter(([v])=>+v<=PEAK[risk][lv]).sort((a,b)=>a[0]-b[0]).map(([v,col])=>[v+'%',col]);
+const n=bands.length,edge=risk=='Categorical'?1:1-1/(lv+2.6),rad=i=>edge*(1-i/(n+.6));
+bands.forEach(([,col],i)=>{blob(c,rad(i));c.fillStyle=col;c.fill();c.strokeStyle='#0006';c.lineWidth=1;c.stroke()});
+const cig=risk=='Categorical'?0:CIG[risk][lv];
+if(cig){c.save();blob(c,rad(Math.max(0,n-2))*.8);c.clip();c.strokeStyle='#000';c.lineWidth=1;c.setLineDash(cig==1?[4,3]:[]);c.beginPath();for(let x=RX-250;x<RX+120;x+=8){c.moveTo(x,RY+80);c.lineTo(x+160,RY-80)}if(cig==3)for(let x=RX-250;x<RX+120;x+=8){c.moveTo(x,RY-80);c.lineTo(x+160,RY+80)}c.stroke();c.restore();c.setLineDash([])}
+if(STATES){c.strokeStyle='#333';c.lineWidth=.7;c.stroke(STATES)}
+c.setTransform(3,0,0,3,0,0);c.fillStyle='#000';c.font='600 20px Barlow';c.fillText(`Day ${today.n} ${risk.toLowerCase()} outlook (fictional)`,12,26);
+c.font='600 16px Barlow';bands.forEach(([name,col],i)=>{const x=12+i*(696/Math.max(n,5));c.fillStyle=col;c.fillRect(x,446,22,22);c.fillStyle='#000';c.fillText(name.replace(/^\d /,''),x+27,463)});
+const P=Object.fromEntries(Object.entries(PEAK).map(([k,v])=>[k,v[lv]]));
+$('odds').textContent=(risk=='Categorical'?`Highest category: ${bands[n-1][0]}. TSTM means general thunderstorms with no severe risk; severe risk starts at Marginal. Peak chances: tornado ${P.Tornado}%, wind ${P.Wind}%, hail ${P.Hail}%.`:`Peak ${risk.toLowerCase()} chance: ${P[risk]}% within 25 miles of a point.${cig?` Hatching marks intensity group ${cig}: stronger events are possible if storms form.`:''}`);
+[...$('risks').children,...$('risks2').children].forEach(e=>e.setAttribute('aria-pressed',e.textContent==risk));
+showOl();$('odds2').textContent=$('odds').textContent}
+for(const n of['Categorical','Tornado','Wind','Hail']){const e=document.createElement('button');e.textContent=n;e.onclick=()=>{risk=n;outlook()};$('risks').append(e);const f=e.cloneNode(true);f.onclick=e.onclick;$('risks2').append(f)}
+$('day').addEventListener('change',outlook);
+const close=()=>menu.hidden=true;
+const showM=zoomable($('mtrk'),()=>tsrc),menuTracks=()=>{const none=!$('trklist').childElementCount;for(const id of['mth','mtrk','mtl'])$(id).hidden=none;showM.row.hidden=none;if(none)return;showM();$('mtl').innerHTML=$('trklist').innerHTML};
+new MutationObserver(menuTracks).observe($('trklist'),{childList:true});menuTracks();
+$('mstart').onclick=()=>{close();$('start').click()};$('mpractice').onclick=()=>{close();$('practice').click()};$('resume').onclick=()=>{close();run=true;$('pause').textContent='Pause'};
+const mb=document.createElement('button');mb.textContent='Main menu';mb.onclick=()=>{run=false;menu.hidden=false;$('resume').hidden=!(storms.length&&t<3600*speed);outlook()};$('loopb').parentNode.prepend(mb);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function newDay(){run=false;t=0;score=0;speed=1;storms=[];watches=[];warns=[];pts=[];frames=[];let prev='';try{prev=localStorage.getItem('ra-last')||''}catch(e){}const[name,lon,lat]=pick([['Kansas',-97.4,37.7],['Oklahoma',-97.5,35.4],['Nebraska',-98.4,40.9],['north Texas',-97.3,33],['Iowa',-93.6,42],['Illinois',-89.4,40],['Mississippi',-89.9,32.6],['Alabama',-86.8,33.2]].filter(a=>a[0]!=prev&&a[0]!=today.name)),lv=pick([0,1,1,2,2,3,3,4,4]);
+[RX,RY]=ll(lon,lat);try{localStorage.setItem('ra-last',name)}catch(e){}today={n:today.n+1,name,k:Math.random()*6,ang:.25+Math.random()*.6,sx:.75+Math.random()*.4,sy:.7+Math.random()*.45};$('day').value=lv;
+PEAK.Tornado[lv]=pick([[2],[2,5],[5,10],[10,15],[30,45,60]][lv]);PEAK.Wind[lv]=pick([[5],[15],[15,30],[30,45],[60,75,90]][lv]);PEAK.Hail[lv]=pick([[5],[15],[15,30],[30,45],[45,60]][lv]);
+setRadar(nearSite(RX,RY));$('day').parentNode.hidden=true;$('day').onchange();$('brief').textContent=`Today’s focus: ${name}. ${DAYS[lv][0]}`;outlook()}
+newDay();setTimeout(outlook,1500);setTimeout(outlook,5000);
+{const b=document.createElement('button'),show=()=>b.textContent=`Speed ${ff}x`;b.id='ff';b.onclick=()=>{ff=ff==4?1:ff*2;show()};for(const id of['mstart','mpractice','start','practice'])$(id).addEventListener('click',()=>{ff=1;show()});show();$('pause').after(b);b.style.padding='6px'}
+{const b=document.createElement('button');b.textContent='Storm arrows';b.setAttribute('aria-pressed',true);b.onclick=()=>{window.arrows=window.arrows===false;b.setAttribute('aria-pressed',window.arrows)};$('loopb').after(b)}
+// keyboard shortcuts
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||['menu','tut','acct','card','settings'].some(id=>$(id)&&!$(id).hidden))return;
+const v=$('views').children[+e.key-1];if(v)v.click();else if(e.key=='Backspace'){e.preventDefault();$('undo').click()}else if(e.key=='Escape')$('clear').click();else if(e.key==' '&&e.target==document.body){e.preventDefault();$('pause').click()}else if(e.key.toLowerCase()=='c')setRadar(nearSite(OX+300/Z,OY+300/Z))});
+addEventListener('DOMContentLoaded',()=>$('key').insertAdjacentHTML('afterend','<p class="keys" style="margin:0;font-size:12px;color:#7f93ad">Keys: 1–4 radar views, C closest radar, Space pause, Backspace undo, Esc clear.</p>'));
+requestAnimationFrame(loop);
+</script>
+<script>
+// group the side panel into tabs
+{const side=document.querySelector('aside'),[head,alerts,outlook,tracks]=side.querySelectorAll(':scope>.card'),log=document.getElementById('log'),note=log.nextElementSibling,day=document.getElementById('day').parentElement,brief=document.getElementById('brief'),key=document.getElementById('key'),tabs=document.createElement('div');
+tabs.className='tabs';note.className='note';
+const panes=[['Alerts',[alerts,key]],['Outlook',[day,brief,outlook]],['Tracks',[tracks]]].map(([name,kids],i)=>{const pane=document.createElement('div'),b=document.createElement('button');pane.className='pane';pane.append(...kids);pane.hidden=i>0;b.textContent=name;b.setAttribute('aria-pressed',i==0);b.onclick=()=>{panes.forEach(x=>x.hidden=x!==pane);[...tabs.children].forEach(x=>x.setAttribute('aria-pressed',x===b))};tabs.append(b);return pane});
+side.append(head,tabs,...panes,log,note);
+const brand=document.createElement('div');brand.className='brand';brand.textContent='RADAR ALERT';document.getElementById('bar').prepend(brand)}
+</script>
+
+<style>
+#banner{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:30;width:min(92vw,560px);padding:14px 18px;border-radius:12px;background:#b3121f;color:#fff;font:700 22px 'Barlow Condensed',sans-serif;text-align:center;box-shadow:0 10px 40px #000a;border:2px solid #fff;pointer-events:none}
+#card{position:fixed;inset:0;z-index:40;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}
+#card>div{background:linear-gradient(#182a47,#0d1626);border:1px solid #35507a;border-radius:18px;padding:24px;width:min(100%,420px);text-align:center;display:flex;flex-direction:column;gap:12px}
+#card strong{font:700 96px/1 'Barlow Condensed',sans-serif;color:#7dffb0}
+#card dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0;text-align:left}#card dd{margin:0;font-weight:700}
+</style>
+<div id="banner" role="alert" hidden></div>
+<div id="card" hidden><div><h2 style="margin:0">Shift report card</h2><strong id="grade"></strong><dl id="rows"></dl><button id="cardx">Close</button></div></div>
+<script>
+{const $=id=>document.getElementById(id);let timer;
+$('cardx').onclick=()=>$('card').hidden=true;
+function report(text){const m=text.match(/Score (-?\d+)\. Hazard storms: (\d+), missed: (\d+)\. Warnings verified: (\d+) of (\d+)\. Average lead time: (\d+)s/);if(!m)return;
+const[,pts,n,miss,hit,all,lead]=m.map(Number),caught=n?(n-miss)/n:1,right=all?hit/all:n?0:1,mark=caught*.6+right*.4;
+$('grade').textContent=mark>=.9?'A':mark>=.8?'B':mark>=.65?'C':mark>=.5?'D':'F';
+$('rows').replaceChildren(...[['Score',pts],['Severe storms warned',`${n-miss} of ${n}`],['Warnings verified',`${hit} of ${all}`],['False alarms',all-hit],['Average lead time',`${lead} s`]].flatMap(([a,b])=>['dt','dd'].map((tag,i)=>{const e=document.createElement(tag);e.textContent=i?b:a;return e})));$('card').hidden=false}
+new MutationObserver(list=>{for(const node of list.flatMap(x=>[...x.addedNodes])){const text=node.textContent;report(text);
+if(/tornado on the ground|tornado emergency.*issued/i.test(text)){$('banner').textContent=text;$('banner').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('banner').hidden=true,6000);siren()}}}).observe($('log'),{childList:true})}
+</script>
+<script>
+{const $=id=>document.getElementById(id),card=document.createElement('div');card.className='card';card.innerHTML='<h2>Active alerts</h2><div id="act"></div>';
+document.querySelector('.pane').prepend(card);let sig='';
+const btn=(text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b},live=w=>!w.done&&t<w.end;
+function draw(){const list=[...warns,...watches].filter(live);if(editing&&!list.includes(editing)){editing=null;pts=[]}card.hidden=!list.length;
+const now=list.map(w=>w.name+w.col+(w===editing)).join('|')+list.length;
+if(now!=sig){sig=now;$('act').replaceChildren(...list.map(w=>{const box=document.createElement('div'),title=document.createElement('p'),row=document.createElement('div');box.style.cssText=`border-left:5px solid ${w.col};padding-left:8px;margin-bottom:8px`;title.style.margin='0 0 4px';row.className='row';box.w=w;
+if(w===editing){row.append(btn('Save shape',()=>{if(pts.length<3)return say('Draw at least three points.');document.querySelector(`[data-a="${w.k},${watches.includes(w)?'watch':'warn'},${w.tier}"]${w.obs===undefined||watches.includes(w)?'':w.obs?'[data-o="observed"]':'[data-o="radar indicated"]'}`).click();draw()}),btn('Stop editing',()=>{editing=null;pts=[];draw()}))}
+else row.append(btn('Edit',()=>{editing=w;pts=w.p.map(q=>[...q]);say('Editing: undo or add points, or clear and redraw. Then press Save shape, or a new level button.');draw()}),btn('Cancel alert',()=>{if(w.hit){if(!warns.includes(w)){say('That watch has already verified, so it stays in effect.');return}
+// a verified warning can be ended early: score it now, with a penalty if the hazard is still inside
+const still=storms.some(s=>hazard(s)&&(s.k==w.k||w.k=='sev'&&s.k=='tor')&&inside(pos(s),w.p));grade(w);w.end=t;if(still)score-=10;say(`${w.name} cancelled${still?' while the threat was still inside (-10)':''}.`);draw();return}w.done=true;w.end=t;score-=10;say(`${w.name} cancelled (-10).`);draw()}));
+box.append(title);if(warns.includes(w)){const info=document.createElement('div');info.style.cssText='font-size:13px;margin:0 0 6px';for(const[k,v]of statement(w)){const line=document.createElement('div'),tag=document.createElement('strong');tag.textContent=k+': ';line.append(tag,v);info.append(line)}box.append(info)}if(warns.includes(w)&&w.k=='tor'&&!w.obs){const up=btn('Change to observed',()=>{if(!run){say('Resume the shift first.');return}
+w.obs=true;w.seenNow=storms.some(s=>s.k=='tor'&&hazard(s)&&inside(pos(s),w.p));w.name=w.name.replace('(radar indicated)','(observed)');announce(w);beep(880,3);say(`Updated: ${w.name}.`);draw()});up.style.flexBasis='100%';row.append(up)}if(warns.includes(w)&&w.k=='tor'&&w.obs){const down=btn('Change to radar indicated',()=>{if(!run){say('Resume the shift first.');return}
+// there is no radar-indicated emergency, so an emergency steps down to PDS
+if(w.tier>2){const pds=document.querySelector('[data-o="radar indicated"][data-a="tor,warn,2"]');w.tier=2;w.col=pds.style.background;w.name='PDS tornado warning (observed)'}
+w.obs=false;w.seenNow=false;w.name=w.name.replace('(observed)','(radar indicated)');announce(w);beep(520,2);say(`Updated: ${w.name}.`);draw()});down.style.flexBasis='100%';row.append(down)}box.append(row);return box}))}
+for(const box of $('act').children){const left=Math.max(0,Math.ceil((box.w.end-t)/speed));box.firstChild.textContent=`${box.w.name}: ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} left`}}
+setInterval(draw,300)}
+</script>
+<style>
+#acct{position:fixed;inset:0;z-index:45;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}
+#acct>div{background:linear-gradient(#182a47,#0d1626);border:1px solid #35507a;border-radius:18px;padding:20px;width:min(100%,460px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+#acct input{font:600 16px Barlow,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:#070b14;color:var(--fg);width:100%}
+#acct table{width:100%;border-collapse:collapse;font-size:14px}#acct td,#acct th{padding:5px;border-bottom:1px solid var(--line);text-align:left}
+</style>
+<div id="acct" hidden><div><h2 style="margin:0">Player account</h2><p id="who" style="margin:0"></p>
+<div id="signin" style="display:flex;flex-direction:column;gap:8px"><input id="uname" maxlength="16" placeholder="Player name" autocomplete="off"><input id="upin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN (4 to 8 digits)"><div class="row"><button id="login">Sign in</button><button id="create">Create account</button></div></div>
+<button id="logout">Sign out</button><p style="margin:0">Backup: make a code, then save it somewhere safe, such as a notes app. Paste it here to get your account and scores back.</p><textarea id="bk" rows="3" aria-label="Backup code" placeholder="Backup code" style="width:100%;box-sizing:border-box"></textarea><div class="row"><button id="bkmake">Make backup code</button><button id="bkload">Restore from code</button></div><p id="amsg" role="status" style="margin:0;color:#ffd23b"></p>
+<h2 style="margin:0">Leaderboard</h2><table><thead><tr><th>#</th><th>Player</th><th>Score</th><th>Risk</th></tr></thead><tbody id="board"></tbody></table><button id="aclose">Close</button></div></div>
+<script>
+{const $=id=>document.getElementById(id),mem={};
+// kept in this browser; memory is the fallback if storage is blocked
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??mem[k]??d}catch(e){return mem[k]??d}},store=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const hash=x=>{let h=2166136261;for(const c of x)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+let user=load('ra-user',null),result=null;
+const dev=document.createElement('div');dev.className='card';
+dev.innerHTML='<h2>Dev mode</h2><select id="dtype" aria-label="Cell type"><optgroup label="Supercells"><option value="tor,super">Tornado supercell</option><option value="spin,super">Rotating supercell (no tornado)</option><option value="tor,bigcore">Big-core supercell (tornado)</option><option value="spin,bigcore">Big-core supercell (rotating, no tornado)</option></optgroup><optgroup label="Severe storms"><option value="sev,hail">Hail storm</option><option value="sev,line">Squall line</option><option value="sev,bow">Bow echo</option><option value="sev,multi">Severe multicell</option></optgroup><optgroup label="Non-severe storms"><option value="rain,cells">Small rain cells</option><option value="rain,multi">Rain multicell</option><option value="rain,showers">Showers</option></optgroup></select><select id="dint"><option value="1">Weak</option><option value="2" selected>Strong</option><option value="3">Violent (EF4)</option><option value="4">Catastrophic (EF5)</option></select><div class="row"><button id="darm" aria-pressed="false">Tap map to spawn</button><button id="dclear">Remove all storms</button></div><button id="dpath" aria-pressed="false">Choose tornado path</button><span id="dhint"></span>';
+document.querySelector('.pane').prepend(dev);
+const redraw=()=>{scanT=t;render()},arm=on=>{$('darm').setAttribute('aria-pressed',on);window.devSpawn=on?(px,py)=>{const[k,mode]=$('dtype').value.split(','),age=24,on=30;
+storms.push({k,mode,int:Math.min(3,+$('dint').value),ef5:+$('dint').value==4,hail:mode=='hail',born:t-6*age,x:px,y:py,on,off:on+24,seen:0,cov:0,lead:null,rep:false});{const n=storms.at(-1),[nx,ny]=pos(n);n.x+=px-nx;n.y+=py-ny}window.devUsed=true;redraw()}:null};
+const done=document.createElement('button');done.textContent='Finish path';done.hidden=true;$('dhint').before(done);
+const aim=on=>{arm(false);window.devPath=on?[]:null;done.hidden=!on;$('dpath').setAttribute('aria-pressed',on);$('dpath').textContent=on?'Cancel path':'Choose tornado path';$('dhint').textContent=on?'Tap the start, then more points to curve it, then press Finish path.':'';if(!on)return;
+window.devSpawn=(px,py)=>window.devPath.push([px,py])};
+done.onclick=()=>{if(!run){$('dhint').textContent='Start a shift first, then choose the path.';return}
+const p=curve(window.devPath),l=[0];for(let i=1;i<p.length;i++)l.push(l[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+const len=l.at(-1);if(!(len>=.3)){$('dhint').textContent='Tap at least two points, farther apart.';return}
+const on=30,D=Math.max(4,len/.134),v=len/(D*K*.4),int=+$('dint').value;
+storms.push({k:'tor',mode:$('dtype').value.endsWith('bigcore')?'bigcore':'super',int:Math.min(3,int),ef5:int==4,hail:false,born:t-6*(on-3),x:p[0][0],y:p[0][1],on,off:on+D,seen:0,cov:0,lead:null,rep:false,aim:{p,l},mv:{vx:v,vy:0,v}});
+window.devUsed=true;aim(false);$('dhint').textContent='Tornado path set.';redraw()};
+$('dpath').onclick=()=>aim($('dpath').getAttribute('aria-pressed')!=='true');
+$('darm').onclick=()=>{const on=$('darm').getAttribute('aria-pressed')!=='true';aim(false);arm(on)};$('dclear').onclick=()=>{storms=[];window.devUsed=true;redraw()};
+const gate=()=>{dev.hidden=(user||'').toLowerCase().replace(/[\s._-]+/g,'')!=='ryanthewxreal';if(dev.hidden)aim(false)};
+try{navigator.storage?.persist?.()}catch(e){}
+$('bkmake').onclick=async()=>{const code=JSON.stringify({accounts:load('ra-accounts',{}),board:load('ra-board',[]),user});$('bk').value=code;$('bk').select();try{await navigator.clipboard.writeText(code);$('amsg').textContent='Backup code copied. Paste it somewhere safe.'}catch(e){$('amsg').textContent='Copy the code in the box and save it somewhere safe.'}};
+$('bkload').onclick=()=>{let d;try{d=JSON.parse($('bk').value);if(!d.accounts||!Array.isArray(d.board))throw 0}catch(e){$('amsg').textContent='That backup code is not complete or not valid.';return}
+{const same=x=>x.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g,''),all=load('ra-accounts',{});for(const[k,v]of Object.entries(d.accounts)){if(Object.keys(all).some(o=>o!==k&&same(o)===same(k)))continue;all[k]=v}store('ra-accounts',all)}const rows=new Map([...load('ra-board',[]),...d.board].map(r=>[JSON.stringify(r),r]));store('ra-board',[...rows.values()].sort((a,b)=>b.score-a.score).slice(0,10));user=d.user??user;store('ra-user',user);$('bk').value='';show();$('amsg').textContent='Restored.'};
+function show(){gate();$('who').textContent=user?`Signed in as ${user}`:'Sign in or create an account to save scores.';$('signin').style.display=user?'none':'flex';$('logout').hidden=!user;
+const rows=load('ra-board',[]);$('board').replaceChildren(...(rows.length?rows:[null]).map((r,i)=>{const tr=document.createElement('tr');for(const v of r?[i+1,r.name,r.score,r.risk]:['','No scores yet','','']){const td=document.createElement('td');td.textContent=v;tr.append(td)}return tr}))}
+function enter(isNew){const name=$('uname').value.trim(),pin=$('upin').value,key=name.toLowerCase(),all=load('ra-accounts',{}),plain=x=>x.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g,''),old=Object.keys(all).find(k=>k===key)??Object.keys(all).find(k=>plain(k)===plain(name)),a=old===undefined?null:all[old];
+if(!name||!/^\d{4,8}$/.test(pin))return $('amsg').textContent='Enter a name and a PIN of 4 to 8 digits.';
+if(isNew){if(a)return $('amsg').textContent='That name is taken. Try signing in.';all[key]={name,pin:hash(key+pin)};store('ra-accounts',all)}
+else if(!a||a.pin!==hash(old+pin))return $('amsg').textContent='Wrong name or PIN.';
+user=isNew?name:a.name;store('ra-user',user);$('upin').value='';$('amsg').textContent='';show()}
+$('login').onclick=()=>enter(false);$('create').onclick=()=>enter(true);$('logout').onclick=()=>{user=null;store('ra-user',null);show()};
+const open=()=>{show();$('amsg').textContent='';$('acct').hidden=false};$('aclose').onclick=()=>$('acct').hidden=true;
+for(const home of[$('bar').querySelectorAll('.row')[1],$('menu').firstElementChild]){const b=document.createElement('button');b.textContent=home===$('menu').firstElementChild?'Account and leaderboard':'Leaderboard';b.onclick=open;home.append(b)}
+const save=document.createElement('button');save.textContent='Save score to leaderboard';$('cardx').before(save);
+save.onclick=()=>{if(!result)return;if(window.histShift){open();$('amsg').textContent='Historical events do not go on the leaderboard.';return}if(window.devUsed){open();$('amsg').textContent='Shifts where dev mode was used do not go on the leaderboard.';return}if(!user){open();$('amsg').textContent='Sign in, close this, then press Save again.';return}
+store('ra-board',[...load('ra-board',[]),{name:window.coopName||user,...result}].sort((a,b)=>b.score-a.score).slice(0,10));result=null;save.disabled=true;save.textContent='Saved';open()};
+new MutationObserver(list=>{for(const node of list.flatMap(x=>[...x.addedNodes])){const m=node.textContent.match(/^Shift over\. Score (-?\d+)/);if(/^Day \d+ started/.test(node.textContent))window.devUsed=false;if(!m)continue;
+result={score:+m[1],risk:$('day').selectedOptions[0].text.replace(' risk','')+(speed<1?' (practice)':'')};save.disabled=false;save.textContent='Save score to leaderboard'}}).observe($('log'),{childList:true});gate()}
+</script>
+<style>
+/* top bar wraps cleanly and the map always fits the space under it */
+#bar{gap:4px 10px;justify-content:center}#bar .row{justify-content:center}#bar .row>button{flex:none;white-space:nowrap;padding:7px 9px;font-size:14px}.brand{margin-right:auto}
+#map{container-type:size;min-height:0;min-width:0}#map canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh)}
+.pane .card:has(#dtype){display:grid;grid-template-columns:1fr 1fr}.pane .card:has(#dtype)[hidden]{display:none}.card:has(#dtype)>h2,.card:has(#dtype)>.row{grid-column:1/-1}.card select{margin:0;min-width:0}
+@media(max-width:860px){main{padding:8px}#map{container-type:normal;flex:none;width:100%}#map canvas{width:100%;height:auto;aspect-ratio:1}aside{width:100%;flex:none}.brand{width:100%;justify-content:center}}
+</style>
+<style>
+/* no fixed-height rows or container units, so the map can never slide under the top bar */
+#start{display:none!important}
+@media(min-width:861px){main{height:auto;grid-template-rows:auto auto;align-items:start}
+#map{container-type:normal;display:block}#map canvas{width:min(100%,calc(100vh - 150px));min-width:min(100%,320px);height:auto;aspect-ratio:1;margin:0 auto}
+aside{max-height:max(460px,calc(100vh - 120px));overflow:auto}.pane{flex:none;overflow:visible}#log{flex:none}}
+</style>
+<style>
+#tut{position:fixed;inset:0;z-index:50;background:#000c;display:flex;align-items:center;justify-content:center;padding:16px}
+#tut>div{background:linear-gradient(#182a47,#0d1626);border:1px solid #35507a;border-radius:18px;padding:22px;width:min(100%,440px);display:flex;flex-direction:column;gap:12px}
+#tut h2,#tut p{margin:0}
+</style>
+<div id="tut" hidden><div role="dialog" aria-label="Tutorial"><small id="tn"></small><h2 id="th"></h2><p id="tp"></p><div class="row"><button id="tback">Back</button><button id="tnext">Next</button><button id="tskip">Close</button></div></div></div>
+<script>
+{const $=id=>document.getElementById(id);
+const steps=[['Your job','You are the forecaster. Warn people before severe storms reach them. Press Start shift on the main menu, or Start practice for a slower game.'],
+['Read the radar','Reflectivity shows how heavy the rain and hail are. Velocity shows wind: green toward the radar, red away. Green right next to red means rotation.'],
+['Find a tornado','Look for a hook on a supercell, then a tight couplet on Velocity. A small spot of low Correlation at the same place is debris: a tornado is on the ground. Bigger and bluer means stronger, especially over a town.'],
+['Draw a warning','Tap the map to place points around the storm and the path ahead of it. Then pick a warning button. Undo point fixes mistakes.'],
+['Pick the right level','Use watches early over large areas. Use severe warnings for wind and hail, and tornado warnings for rotation. Save emergencies for the worst.'],
+['Keep watching','Edit or cancel alerts under Active alerts. Listen for spotter and damage reports. Your report card appears when the shift ends.']];
+let i=0;const show=()=>{$('tn').textContent=`Step ${i+1} of ${steps.length}`;[$('th').textContent,$('tp').textContent]=steps[i];$('tback').disabled=!i;$('tnext').textContent=i==steps.length-1?'Done':'Next';$('tut').hidden=false},close=()=>{$('tut').hidden=true;try{localStorage.setItem('ra-tut','1')}catch(e){}};
+$('tback').onclick=()=>{i--;show()};$('tnext').onclick=()=>{if(i==steps.length-1)return close();i++;show()};$('tskip').onclick=close;
+const b=document.createElement('button');b.textContent='How to play';b.onclick=()=>{i=0;show()};$('menu').firstElementChild.append(b);
+let seen;try{seen=localStorage.getItem('ra-tut')}catch(e){}if(!seen)show();
+// rising and falling warning siren
+window.siren=()=>{if(muted)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),v=ac.createGain(),n=ac.currentTime;v.gain.value=.06;o.type='triangle';o.frequency.setValueAtTime(450,n);for(let k=0;k<3;k++){o.frequency.linearRampToValueAtTime(950,n+k*1.4+.7);o.frequency.linearRampToValueAtTime(450,n+k*1.4+1.4)}o.connect(v).connect(ac.destination);o.start(n);o.stop(n+4.2)}catch(e){}};
+new MutationObserver(l=>{if(l.some(x=>[...x.addedNodes].some(e=>/tornado (warning|emergency).*issued/i.test(e.textContent))))siren()}).observe($('log'),{childList:true});
+const damage={tor:['roofs torn off homes','trees snapped and power lines down','vehicles thrown from a highway','a barn destroyed'],hail:['windshields smashed','hail covering the ground','roof and siding damage'],wind:['large trees uprooted','power outages spreading','a semi blown over']};
+setInterval(()=>{if(!run)return;for(const s of storms){if(!hazard(s)){continue}if(s.dmg===undefined){s.dmg=t+25;continue}if(t<s.dmg)continue;s.dmg=t+40;const list=damage[s.k=='tor'?'tor':s.hail?'hail':'wind'];say(`Damage report near ${nearTown(pos(s))}: ${list[Math.floor(Math.random()*list.length)]}.`)}},1000)}
+</script>
+<script>
+{const $=id=>document.getElementById(id),dev=$('dtype').closest('.card'),box=document.createElement('div');
+box.style.cssText='grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px';
+const select=(id,label,opts)=>{const l=document.createElement('label'),e=document.createElement('select');e.id=id;for(const[v,t]of opts)e.add(new Option(t,v));l.append(label,e);box.append(l);return e},
+pct=list=>list.map(v=>[v,v+'%']),
+lv=select('dlv','Risk level',[...$('day').options].map(o=>[o.value,o.text])),
+tor=select('dtor','Tornado',pct([2,5,10,15,30,45,60])),wind=select('dwind','Wind',pct([5,15,30,45,60,75,90])),hail=select('dhail','Hail',pct([5,15,30,45,60])),
+cigs=['Tornado','Wind','Hail'].map(k=>select('dcig'+k,k+' intensity',(k=='Hail'?[0,1,2]:[0,1,2,3]).map(v=>[v,v?'CIG '+v:'None']))),
+apply=(reshape)=>{const n=+lv.value;$('day').value=n;PEAK.Tornado[n]=+tor.value;PEAK.Wind[n]=+wind.value;PEAK.Hail[n]=+hail.value;['Tornado','Wind','Hail'].forEach((k,i)=>CIG[k][n]=+cigs[i].value);
+if(reshape)Object.assign(today,{k:Math.random()*6,ang:.25+Math.random()*.6,sx:.75+Math.random()*.4,sy:.7+Math.random()*.45});outlook()},
+sync=()=>{const n=+lv.value;tor.value=PEAK.Tornado[n];wind.value=PEAK.Wind[n];hail.value=PEAK.Hail[n];['Tornado','Wind','Hail'].forEach((k,i)=>cigs[i].value=CIG[k][n])};
+for(const[text,shape]of[['Apply outlook',false],['New shape',true]]){const b=document.createElement('button');b.textContent=text;b.onclick=()=>apply(shape);box.append(b)}
+// picking a level fills in that level's usual chances
+lv.onchange=()=>{const n=+lv.value;tor.value=[2,5,5,15,30][n];wind.value=[5,15,30,45,45][n];hail.value=[5,15,30,45,45][n]};
+lv.value=$('day').value;sync();dev.append(box)}
+</script>
+<script>
+{const card=document.createElement('div');card.className='card';card.style.borderColor='#e040fb';card.innerHTML='<h2 style="color:#e040fb">EF5 tornadoes</h2><p style="margin:0;font-size:13px">The highest rating: winds over 200 mph that sweep well-built homes away. Very rare.</p><p id="ef5list" style="margin:0;font-weight:600">No EF5 tornadoes this shift.</p>';
+document.getElementById('trk').closest('.pane').append(card);drawTracks()}
+</script>
+<script>
+{const $=id=>document.getElementById(id),dev=$('dtype').closest('.card'),menu=$('menu');
+const b=document.createElement('button');b.textContent='Dev mode: set outlook before shift';b.style.borderColor='#7dffb0';$('mstart').before(b);
+b.onclick=()=>{menu.hidden=true;document.querySelector('.tabs button').click();$('dlv').scrollIntoView({block:'center'});say('Choose the outlook in Dev mode, press Apply outlook, then use Main menu and Start shift.')};
+const gate=()=>b.hidden=dev.hidden;new MutationObserver(gate).observe(dev,{attributes:true,attributeFilter:['hidden']});gate();
+// a large key under each track map
+for(const id of['trk','mtrk']){const key=document.createElement('div');key.style.cssText='display:flex;gap:3px';['#4fd8ff','#3ddc54','#ffe23b','#ff9a1f','#ff2f2f','#e040fb'].forEach((c,i)=>{const e=document.createElement('strong');e.textContent='EF'+i;e.style.cssText=`flex:1;text-align:center;border-radius:4px;padding:4px 0;font-size:13px;color:#000;background:${c}`;key.append(e)});$(id).after(key);if(id=='mtrk'){const sync=()=>key.hidden=$('mtrk').hidden;new MutationObserver(sync).observe($('mtrk'),{attributes:true});sync()}}}
+</script>
+<script>
+// historical mode: approximate paths (lat,lon), compressed time, game-made outlooks
+{const $=id=>document.getElementById(id),EV=[
+['December 10, 2021: Mayfield outbreak (full evening)',3,3,90,'A violent nighttime tornado crosses western Kentucky in December.','36.53,-89.05 36.74,-88.64 36.87,-88.40 37.11,-87.88 37.17,-87.69 37.37,-87.22 37.55,-86.60'],
+['Xenia, Ohio (April 3, 1974)',4,4,40,'The 1974 Super Outbreak. Storms race northeast across the Ohio Valley.','39.58,-84.09 39.68,-83.93 39.79,-83.82 39.92,-83.62'],
+['Bridge Creek and Moore, Oklahoma (May 3, 1999)',4,4,45,'An outbreak in central Oklahoma with a violent tornado heading for the city.','35.10,-97.95 35.23,-97.74 35.33,-97.50 35.45,-97.39'],
+['Greensburg, Kansas (May 4, 2007)',4,4,35,'A large nighttime tornado moves north toward Greensburg.','37.40,-99.38 37.52,-99.30 37.60,-99.29 37.70,-99.34'],
+['Tuscaloosa and Birmingham, Alabama (April 27, 2011)',4,3,65,'A historic outbreak across Alabama in the late afternoon.','33.03,-87.94 33.20,-87.55 33.38,-87.20 33.55,-86.90 33.63,-86.74'],
+['Joplin, Missouri (May 22, 2011)',3,4,25,'A storm quickly turns violent on the west side of Joplin.','37.06,-94.60 37.06,-94.51 37.05,-94.40 37.03,-94.25'],
+['Moore, Oklahoma (May 20, 2013)',3,4,28,'A supercell develops fast in the early afternoon southwest of Moore.','35.29,-97.61 35.33,-97.52 35.34,-97.48 35.34,-97.40'],
+['Rolling Fork, Mississippi (March 24, 2023)',3,3,55,'A nighttime supercell crosses the Mississippi Delta.','32.85,-91.05 32.91,-90.88 33.12,-90.52 33.32,-90.30']];
+const box=document.createElement('div');box.style.cssText='display:flex;flex-direction:column;gap:8px';
+box.innerHTML='<h2>Historical mode</h2><select id="hev" aria-label="Historical event"></select><p id="hinfo"></p><button id="hgo">Work this event</button><p class="note">Paths are approximate, time is sped up and the outlook and radar are made for the game.</p>';
+$('mpractice').after(box);
+EV.forEach((e,i)=>$('hev').add(new Option(e[0],i)));
+($('hev').onchange=()=>$('hinfo').textContent=EV[$('hev').value][4])();
+// Dec 10, 2021 (Central time): EF, start UTC, end UTC, path as lat,lon. Starts and times are from the tornado records; most ends are estimated.
+const DEC10=`0 2212 2213 32.436,-86.132 32.437,-86.130
+1 0013 0023 37.345,-92.750 37.40,-92.66
+1 0015 0023 35.475,-91.231 35.53,-91.14
+0 0040 0043 35.607,-90.934 35.63,-90.89
+0 0055 0100 39.075,-91.590 39.11,-91.53
+1 0057 0101 35.708,-90.733 35.76,-90.65
+0 0103 0104 35.733,-90.597 35.74,-90.58
+4 0107 0236 35.787,-90.551 35.89,-90.35 36.07,-90.05 36.24,-89.73 36.39,-89.33
+1 0137 0140 36.708,-93.387 36.712,-93.378
+3 0135 0201 38.598,-90.907 38.66,-90.73 38.74,-90.55
+2 0147 0159 39.895,-90.240 39.99,-90.07
+1 0149 0152 36.761,-93.224 36.775,-93.20
+1 0206 0207 35.632,-91.264 35.636,-91.256
+2 0207 0216 40.061,-89.915 40.10,-89.85
+2 0213 0222 35.304,-91.369 35.41,-91.24
+3 0227 0235 38.757,-90.058 38.79,-89.99
+1 0230 0231 35.408,-91.125 35.412,-91.118
+1 0230 0235 35.822,-90.919 35.86,-90.85
+1 0232 0237 37.257,-87.184 37.275,-87.14
+1 0239 0240 36.419,-89.273 36.425,-89.263
+0 0241 0244 36.407,-89.224 36.43,-89.18
+0 0243 0244 36.443,-89.214 36.446,-89.208
+0 0245 0247 35.485,-90.907 35.49,-90.90
+4 0254 0548 36.483,-89.135 36.55,-89.03 36.74,-88.64 36.87,-88.40 37.11,-87.88 37.17,-87.69 37.33,-87.24 37.55,-86.75 37.65,-86.50
+0 0251 0252 35.509,-90.843 35.51,-90.842
+2 0253 0336 38.985,-89.570 39.12,-89.22 39.27,-88.88
+2 0311 0315 35.665,-90.527 35.69,-90.47
+2 0350 0404 39.419,-88.590 39.52,-88.35
+0 0405 0410 41.406,-87.454 41.45,-87.38
+2 0405 0411 37.273,-90.877 37.32,-90.79
+1 0418 0422 39.600,-88.100 39.65,-88.01
+3 0432 0636 36.120,-89.260 36.29,-88.70 36.48,-88.30 36.63,-87.85 36.81,-87.23
+2 0441 0444 39.849,-87.669 39.88,-87.62`;
+const night=()=>{menu.hidden=true;$('resume').hidden=true;[RX,RY]=ll(-88.8,36.8);$('day').value=3;
+today={n:today.n,name:'December 10, 2021',k:0,ang:.5,sx:1,sy:1,poly:[[32,-95.5],[35,-95.8],[38.5,-93.5],[41,-89],[41,-84],[38.5,-83.5],[34.5,-86],[31.5,-91.5]]};
+PEAK.Tornado[3]=15;PEAK.Wind[3]=30;PEAK.Hail[3]=15;CIG.Tornado[3]=1;CIG.Wind[3]=0;CIG.Hail[3]=1;
+reset(1);window.histShift=window.histClock=true;frames=[];window.histEnd=3600;window.clk0=960;window.clkLen=480;
+const min=u=>{const h=Math.floor(u/100),m=u%100;return((h+24-22)%24)*60+m};
+storms=DEC10.split('\n').map(row=>{const[ef,a,b,...pts]=row.split(' '),p=curve(pts.map(q=>{const[y,x]=q.split(',').map(Number);return ll(x,y)})),l=[0];
+for(let i=1;i<p.length;i++)l.push(l[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+const on=20,D=Math.max(1.5,(min(+b)-min(+a))*1.25),v=Math.min(4,l.at(-1)/(D*K*.4));
+return{k:'tor',mode:'super',int:+ef>=4?3:+ef>=2?2:1,ef5:false,pk:+ef,hail:false,born:min(+a)*7.5-6*on,x:p[0][0],y:p[0][1],on,off:on+D,seen:0,cov:0,lead:null,rep:false,aim:{p,l},mv:{vx:v,vy:0,v}}});
+Z=5;pan(ll(-89.5,37)[0]-60,ll(-89.5,37)[1]-60);
+$('brief').textContent='December 10, 2021. Moderate risk: northeast Arkansas, southeast Missouri, western Tennessee and Kentucky, southern Illinois.';
+$('log').textContent='';say('4:00 PM, December 10, 2021. You are on duty. A Moderate risk is out for the Mid-South. Expect strong tornadoes after dark.');outlook();render()};
+const DAY={
+1:['April 3, 1974',13,12,4,30,45,45,-85.5,38,`5 1520 1550 38.33,-86.22 38.55,-85.90
+5 1630 1710 39.58,-84.09 39.68,-83.93 39.92,-83.62
+4 1637 1658 38.19,-85.75 38.30,-85.55
+5 1700 1725 37.83,-86.35 38.05,-86.05
+5 1730 1800 39.05,-84.75 39.25,-84.55
+4 1747 1930 40.50,-87.35 40.75,-86.75 41.20,-85.90
+5 1930 2010 34.60,-87.25 34.90,-86.70
+5 2200 2320 33.90,-88.10 34.35,-87.40`],
+2:['May 3, 1999',16,8,4,30,45,45,-97.5,36,`3 1749 1803 35.00,-97.98 35.10,-97.90
+5 1823 1948 35.10,-97.95 35.23,-97.74 35.33,-97.50 35.45,-97.39
+4 2050 2120 37.45,-97.38 37.65,-97.27
+4 2125 2245 35.90,-97.50 36.20,-97.35
+2 2140 2205 35.75,-96.75 35.85,-96.55`],
+3:['May 4, 2007',19,6,4,30,45,45,-99,38,`5 2100 2205 37.40,-99.38 37.52,-99.30 37.60,-99.29 37.70,-99.34
+3 2200 2300 37.75,-99.25 37.95,-99.05
+3 2250 2340 37.90,-99.00 38.12,-98.90`],
+4:['April 27, 2011',14,9,4,45,45,45,-87,33.8,`5 1430 1500 32.74,-89.17 32.95,-88.85
+4 1443 1600 34.15,-87.00 34.55,-86.30
+5 1505 1720 34.22,-88.18 34.27,-87.83 34.65,-87.35 34.90,-86.75
+5 1544 1605 34.02,-88.45 34.12,-88.20
+4 1643 1814 33.03,-87.94 33.20,-87.55 33.38,-87.20 33.55,-86.90 33.63,-86.74
+5 1819 1855 34.40,-86.00 34.65,-85.70
+4 1920 2000 34.80,-85.35 35.10,-84.85`],
+5:['May 22, 2011',13,8,3,10,45,45,-94,39,`1 1411 1430 44.95,-93.35 45.05,-93.20
+5 1734 1812 37.06,-94.60 37.06,-94.51 37.05,-94.40 37.03,-94.25`],
+6:['May 20, 2013',12,8,3,10,30,45,-96.5,35.8,`5 1456 1535 35.29,-97.61 35.33,-97.52 35.34,-97.48 35.34,-97.40`],
+7:['March 24, 2023',18,6,3,15,30,30,-90,33.5,`4 1957 2108 32.85,-91.05 32.91,-90.88 33.12,-90.52 33.32,-90.30
+3 2108 2200 33.15,-90.45 33.35,-90.05 33.50,-89.70
+3 2240 2320 33.85,-88.65 34.05,-88.40`]};
+const oneDay=i=>{const[name,h0,hours,lv,tor,wind,hail,lon,lat,rows]=DAY[i],list=rows.split('\n').map(r=>r.split(' ')),
+min=u=>(Math.floor(u/100)*60+u%100-h0*60+1440)%1440,perMin=60/hours;
+menu.hidden=true;$('resume').hidden=true;[RX,RY]=ll(lon,lat);$('day').value=lv;
+today={n:today.n,name,k:0,ang:.5,sx:1,sy:1,mid:[lon,lat],poly:Array.from({length:12},(_,j)=>[lat+9*Math.sin(j*Math.PI/6),lon+12*Math.cos(j*Math.PI/6)])};
+PEAK.Tornado[lv]=tor;PEAK.Wind[lv]=wind;PEAK.Hail[lv]=hail;
+reset(1);window.histShift=window.histClock=true;frames=[];window.histEnd=3600;window.clk0=h0*60;window.clkLen=hours*60;
+storms=list.map(([ef,a,b,...pts])=>{const p=curve(pts.map(q=>{const[y,x]=q.split(',').map(Number);return ll(x,y)})),l=[0];
+for(let j=1;j<p.length;j++)l.push(l[j-1]+Math.hypot(p[j][0]-p[j-1][0],p[j][1]-p[j-1][1]));
+const on=20,D=Math.max(1.5,(min(+b)-min(+a))*perMin/6),v=Math.min(4,l.at(-1)/(D*K*.4));
+return{k:'tor',mode:'super',int:+ef>=4?3:+ef>=2?2:1,ef5:false,pk:+ef,hail:false,born:min(+a)*perMin-6*on,x:p[0][0],y:p[0][1],on,off:on+D,seen:0,cov:0,lead:null,rep:false,aim:{p,l},mv:{vx:v,vy:0,v}}});
+Z=6;pan(RX-50,RY-50);$('brief').textContent=name+'. Main tornadoes of the day.';
+$('log').textContent='';say(`${name}. You are on duty. Watch for rotation and warn the towns.`);outlook();render()};
+$('hgo').onclick=()=>{if($('hev').value=='0')return night();return oneDay($('hev').value);const[name,lv,ef,D,info,path]=EV[$('hev').value],p=curve(path.split(' ').map(q=>{const[a,o]=q.split(',').map(Number);return ll(o,a)})),l=[0];
+for(let i=1;i<p.length;i++)l.push(l[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2,wide=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+menu.hidden=true;$('resume').hidden=true;[RX,RY]=[mx,my+2];$('day').value=lv;
+today={n:today.n,name,k:Math.random()*6,ang:.45,sx:1,sy:.9};
+reset(1);window.histShift=true;frames=[];
+const on=30,born=-6*(on-20),v=l.at(-1)/(D*K*.4);
+storms=storms.filter(s=>s.k=='rain').slice(0,8);
+storms.push({k:'tor',mode:'super',int:3,ef5:ef==4,hail:false,born,x:p[0][0],y:p[0][1],on,off:on+D,seen:0,cov:0,lead:null,rep:false,aim:{p,l},mv:{vx:v,vy:0,v}});
+if(ef==3){const s=storms.at(-1);s.ef5=false}
+window.histEnd=born+6*(on+D+6);
+Z=Math.max(5,Math.min(14,240/Math.max(wide,1)));pan(mx-300/Z,my-300/Z);
+$('brief').textContent=name+'. '+info;$('log').textContent='';say(`${name}. You are the forecaster on duty. ${info} Watch for rotation and warn the towns in the path.`);outlook();render()}}
+</script>
+<style>
+html.phone,html.phone body{height:100%;overflow:hidden}
+html.phone body{touch-action:manipulation}
+html.phone main{display:flex;flex-direction:column;flex-wrap:nowrap;height:100vh;height:100dvh;padding:4px;gap:4px;max-width:none}
+html.phone #bar{flex:none;width:100%;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px;padding:4px}
+html.phone .brand,html.phone .keys{display:none}
+html.phone #bar .row{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+html.phone #bar .row>button{min-height:40px;flex:none}
+html.phone #bar #views>button{flex:1 1 auto;min-width:0;padding:6px 4px}
+html.phone #site{flex:0 0 165px;min-height:40px}
+html.phone #map{container-type:normal;position:relative;flex:none;display:block;align-self:center;width:min(100%,46vh);width:min(100%,46dvh)}
+html.phone #map canvas{width:100%;height:auto;aspect-ratio:1;min-width:0}
+.picking .fab{display:none}
+.fab{position:absolute;display:flex;flex-direction:column;gap:8px;top:64px}
+.fab button{min-width:48px;min-height:48px;background:#101a2be6;font-size:14px;padding:4px 8px}
+.fab .zm{font-size:26px;line-height:1}
+html.phone aside{flex:1 1 0;min-height:0;width:100%;max-height:none;overflow:auto;gap:6px;-webkit-overflow-scrolling:touch}
+html.phone aside>*{flex:none}
+html.phone aside>.card:first-child{order:-3;padding:4px 6px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:0;align-items:center}
+html.phone #practice{display:none}
+html.phone .card:first-child .row{grid-column:2;grid-row:1;flex-wrap:nowrap}
+html.phone .card:first-child .row>button{min-height:38px}
+html.phone #stat{grid-column:1/-1;font-size:12px}
+html.phone #log{order:-2;flex:none;height:38px;min-height:38px;padding:3px;font-size:12px}
+html.phone #log p{padding:2px 6px;line-height:1.25}
+html.phone .card h2{display:none}
+html.phone aside>.note{display:none}
+html.phone .tabs{position:sticky;top:0;z-index:2}
+html.phone .tabs button{min-height:40px}
+html.phone #clock{font-size:28px!important}
+html.phone .pane{flex:none;overflow:visible;min-height:0}
+html.phone [data-a]{min-height:48px;font-size:13px}
+html.phone .pane .card button{min-height:44px}
+html.phone .card b{font-size:12px}
+@media(orientation:landscape){
+html.phone main{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+html.phone #bar{grid-column:2;grid-row:1}
+html.phone #map{grid-column:1;grid-row:1/3;width:calc(100vh - 8px);width:calc(100dvh - 8px);max-width:55vw}
+html.phone aside{grid-column:2;grid-row:2}
+}
+</style>
+<script>
+if(PHONE){const $=id=>document.getElementById(id),dock=(side,ids)=>{const d=document.createElement('div');d.className='fab';d.style[side]='6px';for(const[id,label,cls]of ids){const b=$(id);b.textContent=label;b.setAttribute('aria-label',{zin:'Zoom in',zout:'Zoom out'}[id]||label);if(cls)b.className=cls;d.append(b)}$('map').append(d)};
+const tools=$('loopb').parentNode,siteRow=$('site').parentNode;tools.prepend(...siteRow.children);siteRow.remove();
+// warnings first, watches last
+const card=document.querySelector('[data-a]').closest('.card'),watch=card.querySelector('[data-a*=",watch,"]').parentNode,label=watch.previousElementSibling;card.append(label,watch);
+dock('right',[['zin','+','zm'],['zout','−','zm']]);dock('left',[['undo','Undo'],['clear','Clear']]);}
+</script>
+<script>
+// dev mode: choose the outlook center by tapping the radar map
+{const $=id=>document.getElementById(id),dev=$('dtype').closest('.card'),b=document.createElement('button');
+b.textContent='Pick outlook center';b.style.gridColumn='1/-1';b.setAttribute('aria-pressed',false);
+const stop=()=>{if(window.devSpawn===choose)window.devSpawn=null;window.picking=false;document.documentElement.classList.remove('picking');b.setAttribute('aria-pressed',false);b.textContent='Pick outlook center'};
+function choose(x,y){stop();RX=x;RY=y;delete today.poly;delete today.mid;today.core=[x,y];
+const town=nearTown([x,y]);today.name=`the ${town} area`;$('brief').textContent=`Today’s focus: ${today.name}. ${DAYS[$('day').value][0]}`;
+if(run)window.devUsed=true;window.showCore=Date.now()+8000;setRadar(nearSite(x,y));outlook();say(`Outlook centered near ${town}.`)}
+b.onclick=()=>{if(window.picking)return stop();
+if($('dpath').getAttribute('aria-pressed')=='true')$('dpath').click();if($('darm').getAttribute('aria-pressed')=='true')$('darm').click();
+pts=[];window.picking=true;document.documentElement.classList.add('picking');window.devSpawn=choose;b.setAttribute('aria-pressed',true);b.textContent='Cancel picking';Z=1;pan(0,0)};
+for(const id of['darm','dpath','mstart','mpractice','hgo'])$(id).addEventListener('click',stop,true);
+$('dlv').closest('div').prepend(b)}
+</script>
+<style>
+#wbanner{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:29;width:min(92vw,520px);padding:12px 16px;border-radius:12px;border:3px solid #000;box-shadow:0 10px 40px #000b;text-align:center;pointer-events:none;display:flex;flex-direction:column;gap:2px}
+#wbanner strong{font:700 22px 'Barlow Condensed',sans-serif}#wbanner span{font-size:14px;font-weight:600}
+</style>
+<style>
+#settings{position:fixed;inset:0;z-index:48;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}
+#settings>div{background:linear-gradient(#182a47,#0d1626);border:1px solid #35507a;border-radius:18px;padding:20px;width:min(100%,420px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px}
+#settings label{display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}#settings input{width:22px;height:22px;flex:none;accent-color:#2f7de1}
+#settings small{display:block;color:#9fb2ca}
+</style>
+<div id="settings" hidden><div role="dialog" aria-label="Settings"><h2 style="margin:0">Settings</h2><div id="opts"></div><button id="sclose">Done</button></div></div>
+<script>
+{const $=id=>document.getElementById(id),saved=(()=>{try{return JSON.parse(localStorage.getItem('ra-set'))||{}}catch(e){return{}}})();
+const radarRow=document.querySelector('[data-o="radar indicated"]').parentNode,radarLabel=radarRow.previousElementSibling,marksBtn=[...$('bar').querySelectorAll('button')].find(b=>b.textContent=='Rotation markers');
+const options=[
+['ri','Radar-indicated tornado warnings','Off hides those buttons. Observed tornado warnings stay.',v=>radarRow.hidden=radarLabel.hidden=!v],
+['marks','Tornado circles on velocity','The circle and shear speed that point out rotation.',v=>{window.marks=v;marksBtn.setAttribute('aria-pressed',v)}],
+['sweep','Radar sweep','The rotating beam.',v=>window.sweep=v],
+['rings','Range rings','50 and 100 mile rings around the radar.',v=>window.rings=v]];
+const boxes={};for(const[key,title,note,apply]of options){const l=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span'),small=document.createElement('small');box.type='checkbox';box.checked=saved[key]!==false;small.textContent=note;text.append(title,small);l.append(box,text);$('opts').append(l);boxes[key]=box;
+box.onchange=()=>{apply(box.checked);saved[key]=box.checked;try{localStorage.setItem('ra-set',JSON.stringify(saved))}catch(e){}};apply(box.checked)}
+marksBtn.addEventListener('click',()=>{boxes.marks.checked=window.marks!==false;saved.marks=boxes.marks.checked;try{localStorage.setItem('ra-set',JSON.stringify(saved))}catch(e){}});
+const open=()=>$('settings').hidden=false;$('sclose').onclick=()=>$('settings').hidden=true;
+for(const home of[$('loopb').parentNode,$('menu').firstElementChild]){const b=document.createElement('button');b.textContent='Settings';b.onclick=open;home.append(b)}
+// on phones keep Settings near the front of the swipe row
+if(PHONE){const row=$('loopb').parentNode;row.insertBefore(row.lastElementChild,$('site').nextSibling)}}
+</script>
+<script>
+// Co-op: the host runs the shift. The partner gets a copy of it and sends their alerts back to the host.
+{const $=id=>document.getElementById(id),PEER='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
+let peer=null,conn=null,role=null,mate='',timer=0,seq=0,wid=0,dayKey='',lastScan=null,lastTracks='',first=true,wasPlaying=false,prev=0;
+const me=()=>{try{return JSON.parse(localStorage.getItem('ra-user'))}catch(e){return null}};
+const box=document.createElement('div');box.hidden=true;box.id='coop';box.style.cssText='position:fixed;inset:0;z-index:46;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px';
+box.innerHTML='<div style="background:#14213a;border:1px solid #35507a;border-radius:18px;padding:20px;width:min(100%,420px);display:flex;flex-direction:column;gap:10px"><h2 style="margin:0">Play together</h2><p id="cwho" style="margin:0"></p><button id="chost">Host a game</button><input id="ccode" maxlength="5" placeholder="Partner’s room code" autocomplete="off" aria-label="Room code" style="font:600 18px Barlow,sans-serif;padding:10px;border-radius:8px;text-transform:uppercase"><button id="cjoin">Join game</button><p id="cmsg" role="status" style="margin:0;color:#ffd23b;font-weight:600"></p><button id="cleave" hidden>Leave co-op</button><button id="cclose">Close</button></div>';
+box.style.display='none';document.body.append(box);
+const show=on=>{box.hidden=!on;box.style.display=on?'flex':'none';const u=me();$('cwho').textContent=u?`Signed in as ${u}. One player hosts, the other types the room code.`:'Sign in first, under Account and leaderboard.';$('chost').disabled=$('cjoin').disabled=!u||!!role;$('cleave').hidden=!role};
+const msg=s=>$('cmsg').textContent=s;
+for(const home of[$('bar').querySelectorAll('.row')[1],$('menu').firstElementChild]){const b=document.createElement('button');b.textContent='Play together';b.onclick=()=>show(true);home.append(b)}
+$('cclose').onclick=()=>show(false);
+const lib=()=>window.Peer?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=PEER;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+function stop(why){const was=role;clearInterval(timer);role=null;conn=null;window.coopName=null;peer?.destroy();peer=null;msg(why);show(true);
+// the partner only had a copy of the host's shift, so start fresh
+if(was=='guest'){msg(why+' Reloading...');setTimeout(()=>location.reload(),2500)}}
+$('cleave').onclick=()=>stop('You left co-op.');
+const fail=e=>stop(e?.type=='peer-unavailable'?'No game has that code.':'Could not connect. Check the internet connection and try again.');
+
+// host
+$('chost').onclick=async()=>{role='host';show(true);msg('Connecting...');try{await lib()}catch(e){return fail()}
+const code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
+peer=new Peer('radaralert-'+code);peer.on('error',fail);peer.on('open',()=>msg(`Room code: ${code}. Waiting for your partner...`));
+peer.on('connection',c=>{c.on('data',d=>{
+if(d.type=='hello'){if(conn&&conn!==c){c.send({type:'full'});return}conn=c;mate=d.name;window.coopName=`${me()} & ${mate}`;say(`${mate} joined your shift.`);msg(`Playing with ${mate}. Start a shift from the menu.`);clearInterval(timer);timer=setInterval(send,400);send()}
+else if(c===conn)obey(d)});
+c.on('close',()=>{if(c!==conn)return;clearInterval(timer);conn=null;window.coopName=null;say(`${mate} left the game.`);msg(`${mate} left. Room code: ${code}.`)})})};
+function send(){if(!conn?.open)return;for(const w of[...warns,...watches])w.id??=++wid;
+const log=[...$('log').children].map(p=>({n:p.n??=0,text:p.textContent,cls:p.className,el:p}));for(const l of[...log].reverse())if(!l.n)l.n=l.el.n=++seq;
+conn.send({type:'state',json:JSON.stringify({t,scan,scanT,speed,ff,score,run,storms,warns,watches,today,RX,RY,day:$('day').value,peak:PEAK,brief:$('brief').textContent,
+tracks:tracks.map(k=>({...k,s:undefined,si:storms.indexOf(k.s)})),log:log.map(({el,...l})=>l),playing:$('menu').hidden,dev:window.devUsed,
+hist:[window.histEnd,window.histClock,window.histShift,window.clk0,window.clkLen],names:`${me()} & ${mate}`},(k,v)=>k=='trk'&&v?{...v,s:undefined}:v)})}
+// run the partner's action using the host's own buttons, then put the host's drawing back
+function obey(d){const mine=[pts,editing],all=[...warns,...watches],w=all.find(a=>a.id===d.id);
+if(d.id&&(!w||w.done))return say(`${mate}: that alert has already ended.`);
+if(d.type=='issue'){pts=d.pts;editing=w||null;const n=$('log').firstChild;document.querySelector(`[data-a="${d.a}"]${d.o?`[data-o="${d.o}"]`:''}`)?.click();
+const added=$('log').firstChild;if(added&&added!==n)added.textContent=`${mate}: ${added.textContent}`}
+else{const card=[...$('act').children].find(e=>e.w===w),b=card&&[...card.querySelectorAll('button')].find(b=>b.textContent==d.label);
+if(b)b.click();else say(`${mate} could not change that alert while it is being edited.`)}
+[pts,editing]=mine;if(editing&&editing.done)editing=null;send()}
+
+// partner
+$('cjoin').onclick=async()=>{const code=$('ccode').value.trim().toUpperCase();if(code.length!=5)return msg('Type the 5 character room code.');
+role='guest';show(true);msg('Connecting...');try{await lib()}catch(e){return fail()}
+peer=new Peer();peer.on('error',fail);peer.on('open',()=>{conn=peer.connect('radaralert-'+code,{reliable:true});
+conn.on('open',()=>{run=false;first=true;wasPlaying=false;prev=performance.now();conn.send({type:'hello',name:me()});msg('Connected. The host starts the shift.');requestAnimationFrame(tick)});
+conn.on('data',d=>{if(d.type=='full')return stop('That game already has two players.');apply(JSON.parse(d.json))});
+conn.on('close',()=>stop('The host left.'))})};
+// keeps the radar sweep and clock moving between updates
+let ticking=false;function tick(now){if(role!='guest')return;const dt=Math.min(.1,(now-prev)/1000);prev=now;if(ticking){t+=dt*speed*ff;scan=(scan+dt*ff)%15}requestAnimationFrame(tick)}
+const merge=(old,list)=>list.map(n=>{const o=old.find(a=>a.id===n.id);if(!o)return n;for(const k in o)if(!(k in n))delete o[k];return Object.assign(o,n)});
+function apply(d){run=false;ticking=d.run;
+const key=d.today.n+d.today.name+d.day,newShift=d.playing&&(!wasPlaying||d.t<t-20||key!=dayKey);
+({t,scan,scanT,speed,ff,score,today,RX,RY}=d);storms=d.storms;window.devUsed=d.dev;window.coopName=d.names;
+[window.histEnd,window.histClock,window.histShift,window.clk0,window.clkLen]=d.hist;
+if(key!=dayKey){dayKey=key;$('day').value=d.day;Object.assign(PEAK,d.peak);setRadar(nearSite(RX,RY));outlook()}$('brief').textContent=d.brief;
+if(newShift){frames=[];pts=[];editing=null;lastScan=null;Z=6;pan(RX+5-50,RY-50);$('menu').hidden=true;$('card').hidden=true;show(false)}
+const before=new Map(warns.map(w=>[w.id,w.name]));warns=merge(warns,d.warns);watches=merge(watches,d.watches);
+if(!first)for(const w of warns)if(!w.done&&before.get(w.id)!==w.name){announce(w);beep(w.k=='tor'?880:620,3)}
+if(editing&&editing.done){editing=null;pts=[]}
+const tj=JSON.stringify(d.tracks);tracks=d.tracks.map(k=>({...k,s:storms[k.si]||{}}));if(tj!=lastTracks){lastTracks=tj;drawTracks()}
+const log=$('log'),ids=new Set(d.log.map(l=>l.n));for(const p of[...log.children])if(!ids.has(p.n))p.remove();
+const have=new Set([...log.children].map(p=>p.n));for(const l of[...d.log].reverse())if(!have.has(l.n)){const p=document.createElement('p');p.n=l.n;p.textContent=l.text;p.className=l.cls;log.prepend(p)}
+if(scanT!==lastScan){lastScan=scanT;render()}first=false;wasPlaying=d.playing}
+// on the partner's device, alert buttons go to the host and host-only controls are switched off
+addEventListener('click',e=>{if(role!='guest'||!conn?.open)return;const b=e.target.closest('button,select');if(!b)return;const stopIt=()=>{e.stopImmediatePropagation();e.preventDefault()};
+if(b.dataset.a){stopIt();if(pts.length<3)return say('Draw at least 3 points on the map first.');conn.send({type:'issue',a:b.dataset.a,o:b.dataset.o,pts,id:editing?.id});pts=[];editing=null;return}
+const card=b.closest('#act>div');if(card){if(/^(Cancel alert|Change to )/.test(b.textContent)){stopIt();conn.send({type:'act',id:card.w.id,label:b.textContent})}return}
+if(['start','practice','mstart','mpractice','pause','ff','resume'].includes(b.id)||b.closest('#dtype,.card:has(#dtype),#menu')&&!b.closest('#coop')&&b.textContent!='Play together'){stopIt();say('Only the host can do that in co-op.')}},true);
+}
+</script>
+</body>
+</html>
